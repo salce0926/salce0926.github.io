@@ -1,0 +1,228 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8"><style>body{margin:0}</style>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>輪ぬけ玉</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Zen+Kaku+Gothic+New:wght@500;700&display=swap">
+<style>
+/* 暗い一枚の展示を中央に。下に小さな操作だけ。夜の科学館の展示として、暗い見た目ひとつに決めている。 */
+:root{
+  --bg:#070b16; --panel:#101830; --fg:#dbe6ff; --muted:#7f8db3; --line:#27345c; --glow:#8fb8ff;
+  --body:"Zen Kaku Gothic New","Hiragino Kaku Gothic ProN","Yu Gothic",sans-serif;
+  color-scheme:dark;
+}
+html,body{height:100%}
+body{
+  background:var(--bg); color:var(--fg); font-family:var(--body); font-weight:500;
+  display:flex; flex-direction:column; gap:8px; padding-block:8px;
+  padding-left:max(16px, env(safe-area-inset-left, 0px));
+  padding-right:max(16px, env(safe-area-inset-right, 0px));
+  box-sizing:border-box; overflow:hidden; -webkit-user-select:none; user-select:none;
+}
+.wrap{flex:1; min-height:0; display:flex; align-items:center; justify-content:center}
+canvas{display:block; border-radius:8px; touch-action:manipulation}
+.bar{display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:8px}
+.bar p{margin:0; font-size:12px; color:var(--muted); min-width:0}
+button{
+  font:inherit; font-weight:700; font-size:13px; color:var(--fg); background:var(--panel);
+  border:1px solid var(--line); border-radius:999px; padding:8px 14px; min-height:38px; cursor:pointer;
+}
+button[aria-pressed="true"]{border-color:var(--glow); color:var(--glow)}
+button:focus-visible{outline:2px solid var(--glow); outline-offset:2px}
+</style>
+
+<div class="wrap" id="wrap"><canvas id="cv" aria-label="玉が回る輪のすき間を抜けて外へ進む展示。つつくと止まり、もう一度つつくと動きます"></canvas></div>
+<div class="bar">
+  <p id="hint">つつくと止まります</p>
+  <button type="button" id="snd" aria-pressed="false">音を出す</button>
+</div>
+
+<script>
+(function(){
+'use strict';
+/* ---------- 共通の土台 ---------- */
+const cv=document.getElementById('cv'),ctx=cv.getContext('2d');
+const st=document.createElement('canvas'),sc=st.getContext('2d');
+const rnd=(a,b)=>a+Math.random()*(b-a),irnd=(a,b)=>Math.floor(rnd(a,b+1)),clamp=(v,a,b)=>v<a?a:v>b?b:v,ease=u=>u*u*(3-2*u),pick=a=>a[Math.floor(Math.random()*a.length)];
+function shuffle(a){for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]];}return a;}
+let k=1,paused=matchMedia('(prefers-reduced-motion: reduce)').matches,sound=false,ac=null,mute=false;
+function tone(f,d,vol,type){
+  if(!ac||!sound||paused||mute)return;
+  try{const o=ac.createOscillator(),g=ac.createGain(),t=ac.currentTime;
+    o.type=type||'sine';o.frequency.value=f;g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(vol,t+.012);g.gain.exponentialRampToValueAtTime(.0008,t+d);
+    o.connect(g);g.connect(ac.destination);o.start(t);o.stop(t+d+.03);}catch(e){}
+}
+const PENT=[261.6,293.7,329.6,392,440,523.3,587.3,659.3,784,880,1046.5,1174.7,1318.5];
+/* 光る玉：色と大きさごとに一度だけ描いて使い回す */
+const sprites={};
+function ball(x,y,r,h,a,roll){
+  const key=h+'|'+r;let s=sprites[key];
+  if(!s){const m=r+12,px=Math.ceil(m*2*k);s=document.createElement('canvas');s.width=s.height=px;const c=s.getContext('2d');c.scale(px/(m*2),px/(m*2));
+    const col=h<0?'hsl(210,45%,93%)':`hsl(${h},90%,66%)`,dk=h<0?'hsl(215,30%,62%)':`hsl(${h},80%,38%)`;
+    c.shadowColor=col;c.shadowBlur=11*k;
+    const g=c.createRadialGradient(m-r*.3,m-r*.38,.5,m,m,r);g.addColorStop(0,'#fff');g.addColorStop(.35,col);g.addColorStop(1,dk);
+    c.fillStyle=g;c.beginPath();c.arc(m,m,r,0,7);c.fill();s.m=m;sprites[key]=s;}
+  if(a<1)ctx.globalAlpha*=a;
+  ctx.drawImage(s,x-s.m,y-s.m,s.m*2,s.m*2);
+  if(roll!==undefined){ctx.fillStyle='rgba(0,0,0,.28)';ctx.beginPath();ctx.arc(x+Math.cos(roll)*r*.55,y+Math.sin(roll)*r*.55,r*.2,0,7);ctx.fill();}
+  if(a<1)ctx.globalAlpha/=a;
+}
+/* なめらかな道と、その上の位置 */
+function path(src){
+  const d=[];
+  for(let i=0;i<src.length-1;i++){
+    const a=src[i],b=src[i+1],n=Math.max(1,Math.round(Math.hypot(b[0]-a[0],b[1]-a[1])/40));
+    for(let j=0;j<n;j++)d.push([a[0]+(b[0]-a[0])*j/n,a[1]+(b[1]-a[1])*j/n]);
+  }
+  d.push(src[src.length-1]);
+  const p=[];
+  for(let i=0;i<d.length-1;i++){
+    const p0=d[Math.max(0,i-1)],p1=d[i],p2=d[i+1],p3=d[Math.min(d.length-1,i+2)];
+    for(let j=0;j<8;j++){const t=j/8,t2=t*t,t3=t2*t;const f=q=>.5*((2*p1[q])+(-p0[q]+p2[q])*t+(2*p0[q]-5*p1[q]+4*p2[q]-p3[q])*t2+(-p0[q]+3*p1[q]-3*p2[q]+p3[q])*t3);p.push([f(0),f(1)]);}
+  }
+  p.push(d[d.length-1].slice());
+  const len=[0];for(let i=1;i<p.length;i++)len[i]=len[i-1]+Math.hypot(p[i][0]-p[i-1][0],p[i][1]-p[i-1][1]);
+  return{p,len,L:len[len.length-1]};
+}
+function at(pa,s){
+  s=clamp(s,0,pa.L);let lo=0,hi=pa.len.length-1;
+  while(hi-lo>1){const m=(lo+hi)>>1;if(pa.len[m]<=s)lo=m;else hi=m;}
+  const a=pa.p[lo],b=pa.p[hi],d=(pa.len[hi]-pa.len[lo])||1,u=(s-pa.len[lo])/d;
+  return{x:a[0]+(b[0]-a[0])*u,y:a[1]+(b[1]-a[1])*u,ty:(b[1]-a[1])/d};
+}
+function trace(c,pa){c.beginPath();pa.p.forEach((q,i)=>i?c.lineTo(q[0],q[1]):c.moveTo(q[0],q[1]));}
+/* 道の上を、坂の傾きで転がる玉の列（前の玉は追い越さない） */
+function Track(pts,o){o=o||{};const t={pa:path(pts),balls:[],conv:o.conv||0,vmax:o.vmax||520,vmin:o.vmin||40,onEnd:null,R:o.R||13};
+  t.clear=(s,m)=>!t.balls.some(b=>Math.abs(b.s-s)<m);
+  t.add=(b,s,v)=>{b.s=s||0;b.v=v||60;let i=0;while(i<t.balls.length&&t.balls[i].s>b.s)i++;t.balls.splice(i,0,b);const q=at(t.pa,b.s);b.x=q.x;b.y=q.y;};
+  t.update=dt=>{const D=2*t.R+1;
+    for(let i=0;i<t.balls.length;i++){const b=t.balls[i],q=at(t.pa,b.s);
+      if(t.conv)b.v=t.conv;else{b.v+=(630*q.ty-b.v*.35)*dt;b.v=clamp(b.v,t.vmin,t.vmax);}
+      let ns=b.s+b.v*dt,lim=t.pa.L;if(i>0)lim=Math.min(lim,t.balls[i-1].s-D);
+      if(ns>lim){ns=Math.max(b.s,lim);if(!t.conv)b.v=Math.min(b.v,t.vmin);}
+      b.roll=(b.roll||0)+(ns-b.s)/t.R;b.s=ns;const p=at(t.pa,ns);b.x=p.x;b.y=p.y;
+      if(i===0&&ns>=t.pa.L-.01&&t.onEnd&&t.onEnd(b)){t.balls.shift();i--;}
+    }};
+  return t;}
+
+/* ---------- 輪ぬけ玉：一つの玉が、回る輪のすき間を抜けて外へ ---------- */
+const W=720,H=900,CX=360,CY=450,R=11,GV=520;
+let rings=[],b,trail=[],frags=[],state='in',timer=0,idx=0,ni=4,toneT=0,rounds=0,time=0;
+const wrap=a=>{a%=6.2832;if(a>3.1416)a-=6.2832;if(a<-3.1416)a+=6.2832;return a;};
+function gen(){
+  const n=irnd(5,7),h0=rnd(0,360);rings=[];
+  for(let i=0;i<n;i++){const r=84+i*38;
+    rings.push({r,a:rnd(0,6.28),w:rnd(.45,1.2)*(Math.random()<.5?-1:1),gap:rnd(64,92)/r+(i<2?.25:0),hue:(h0+i*37)%360,alive:true,fl:0,fa:0,age:0,show:0});}
+  b={x:CX+rnd(-15,15),y:CY-10,vx:rnd(-260,260),vy:rnd(-220,-60),a:0};
+  trail=[];idx=0;state='in';timer=0;
+}
+function note(){if(toneT>0)return;toneT=.05;ni+=pick([1,1,2,-1,-2]);if(ni<0)ni=2;if(ni>12)ni=10;tone(PENT[ni],.35,.05);}
+function sub(dt){
+  b.vy+=GV*dt;b.x+=b.vx*dt;b.y+=b.vy*dt;
+  const g=rings[idx];if(!g)return;
+  const dx=b.x-CX,dy=b.y-CY,d=Math.hypot(dx,dy);
+  if(d+R<g.r-3)return;
+  const rel=Math.abs(wrap(Math.atan2(dy,dx)-g.a)),free=rel<g.gap/2-(R+3)/g.r||d>g.r+1;
+  if(free){
+    if(d-R>g.r+3){ /* 抜けた：輪がほどける */
+      g.alive=false;const m=10,span=(6.2832-g.gap)/m;
+      for(let i=0;i<m;i++)frags.push({r:g.r,a0:g.a+g.gap/2+i*span,a1:g.a+g.gap/2+(i+1)*span-.04,vr:rnd(50,150),va:rnd(-.8,.8),life:1,hue:g.hue});
+      idx++;tone(PENT[Math.min(12,3+idx)],.8,.06);tone(PENT[Math.min(12,5+idx)],.8,.045);
+      if(idx>=rings.length){state='out';timer=1.8;rounds++;}
+    }
+    return;
+  }
+  const nx=dx/d,ny=dy/d,m=g.r-3-R;b.x=CX+nx*m;b.y=CY+ny*m;
+  const vn=b.vx*nx+b.vy*ny;
+  if(vn>0){
+    b.vx-=2*vn*nx;b.vy-=2*vn*ny;
+    b.vx+=-ny*g.w*24;b.vy+=nx*g.w*24;
+    const q=rnd(-.08,.08),c=Math.cos(q),s=Math.sin(q),vx=b.vx*c-b.vy*s,vy=b.vx*s+b.vy*c;b.vx=vx;b.vy=vy;
+    const vin=-(b.vx*nx+b.vy*ny);if(vin<170){b.vx-=nx*(170-vin);b.vy-=ny*(170-vin);}
+    const sp=Math.hypot(b.vx,b.vy),t=clamp(sp,430,620);b.vx*=t/sp;b.vy*=t/sp;
+    g.fl=1;g.fa=Math.atan2(dy,dx);note();
+  }
+}
+function init(){gen();}
+function step(dt){
+  time+=dt;toneT-=dt;
+  for(const g of rings){g.a+=g.w*dt;g.fl=Math.max(0,g.fl-dt*3.5);}
+  for(let i=frags.length-1;i>=0;i--){const f=frags[i];f.r+=f.vr*dt;f.a0+=f.va*dt;f.a1+=f.va*dt;f.life-=dt*1.3;if(f.life<=0)frags.splice(i,1);}
+  if(state==='in'){
+    timer+=dt;rings.forEach((g,i)=>{g.show=clamp((timer-i*.12)/.3,0,1);});b.a=Math.min(1,timer/.6);
+    if(timer>rings.length*.12+.5)state='run';
+  }else if(state==='run'){
+    const g=rings[idx];if(g){g.age+=dt;if(g.age>7)g.gap=Math.min(2.2,g.gap+.1*dt);}
+    const n=Math.ceil(dt/.004);for(let i=0;i<n&&state==='run';i++)sub(dt/n);
+  }else{
+    b.vy+=GV*dt;b.x+=b.vx*dt;b.y+=b.vy*dt;timer-=dt;b.a=clamp(timer/.8,0,1);
+    if(timer<=0)gen();
+  }
+  trail.push([b.x,b.y]);if(trail.length>26)trail.shift();
+}
+function draw(c){
+  c.lineCap='round';
+  rings.forEach((g,i)=>{
+    if(!g.alive||g.show<=0)return;const cur=i===idx&&state!=='in';
+    c.globalAlpha=g.show*(cur?1:.4);c.strokeStyle=`hsl(${g.hue},85%,${cur?68:60}%)`;c.lineWidth=cur?5:3.5;
+    if(cur){c.shadowColor=`hsl(${g.hue},90%,65%)`;c.shadowBlur=10*k;}
+    c.beginPath();c.arc(CX,CY,g.r*(.9+.1*g.show),g.a+g.gap/2,g.a+6.2832-g.gap/2);c.stroke();c.shadowBlur=0;
+    if(g.fl>0){c.globalAlpha=g.fl;c.strokeStyle='#fff';c.lineWidth=6;c.beginPath();c.arc(CX,CY,g.r,g.fa-.16-.2*(1-g.fl),g.fa+.16+.2*(1-g.fl));c.stroke();}
+  });
+  for(const f of frags){c.globalAlpha=f.life*.9;c.strokeStyle=`hsl(${f.hue},85%,70%)`;c.lineWidth=4*f.life+1;c.beginPath();c.arc(CX,CY,f.r,f.a0,f.a1);c.stroke();}
+  /* 玉の尾（通った位置をたどって描く） */
+  const hue=rings[Math.min(idx,rings.length-1)].hue;
+  c.lineCap='butt';
+  for(let i=1;i<trail.length;i++){const u=i/trail.length;c.globalAlpha=u*.5*b.a;c.strokeStyle=`hsl(${hue},90%,75%)`;c.lineWidth=1+u*R*1.2;
+    c.beginPath();c.moveTo(trail[i-1][0],trail[i-1][1]);c.lineTo(trail[i][0],trail[i][1]);c.stroke();}
+  c.globalAlpha=1;
+  if(b.a>0)ball(b.x,b.y,R,-1,b.a);
+}
+const P={init,step,draw,dbg:()=>({state,rounds,idx,n:rings.length,bad:!isFinite(b.x)||!isFinite(b.y)})};
+
+/* ---------- 共通の進行・表示 ---------- */
+const stars=[];for(let i=0;i<Math.round(W*H/7000);i++)stars.push([rnd(0,W),rnd(0,H),rnd(.5,1.6),rnd(.15,.7)]);
+function renderStatic(){
+  const c=sc;c.setTransform(k,0,0,k,0,0);
+  const g=c.createLinearGradient(0,0,0,H);g.addColorStop(0,'#070b16');g.addColorStop(1,'#0c1430');c.fillStyle=g;c.fillRect(0,0,W,H);
+  for(const s of stars){c.fillStyle=`rgba(200,220,255,${s[3]})`;c.beginPath();c.arc(s[0],s[1],s[2],0,7);c.fill();}
+  if(P.stat)P.stat(c);
+}
+let prev=performance.now();
+function frame(t){
+  let dt=Math.min(.05,(t-prev)/1000);prev=t;
+  if(!paused){const n=dt>.02?2:1;for(let i=0;i<n;i++)P.step(dt/n);}
+  ctx.setTransform(1,0,0,1,0,0);ctx.globalAlpha=1;ctx.drawImage(st,0,0);ctx.setTransform(k,0,0,k,0,0);
+  P.draw(ctx);
+  if(paused){ctx.globalAlpha=1;ctx.fillStyle='rgba(7,11,22,.45)';ctx.fillRect(0,0,W,H);}
+  requestAnimationFrame(frame);
+}
+function fit(){
+  const b=document.getElementById('wrap').getBoundingClientRect();if(!b.width||!b.height)return;
+  const ar=H/W,h=Math.floor(Math.min(b.height,b.width*ar)),w=Math.floor(h/ar),dpr=Math.min(2.5,window.devicePixelRatio||1);
+  cv.style.width=w+'px';cv.style.height=h+'px';
+  const pw=Math.round(w*dpr),ph=Math.round(h*dpr);
+  if(cv.width!==pw||cv.height!==ph){cv.width=st.width=pw;cv.height=st.height=ph;}
+  k=pw/W;for(const q in sprites)delete sprites[q];renderStatic();
+}
+addEventListener('resize',fit);
+if(window.ResizeObserver)new ResizeObserver(fit).observe(document.getElementById('wrap'));
+const hint=document.getElementById('hint');
+function setPaused(p){paused=p;hint.textContent=p?'つつくと動きます':'つつくと止まります';}
+cv.addEventListener('click',()=>setPaused(!paused));
+const snd=document.getElementById('snd');
+snd.onclick=()=>{
+  sound=!sound;
+  if(sound&&!ac){const AC=window.AudioContext||window.webkitAudioContext;if(AC){try{ac=new AC();}catch(e){}}}
+  if(ac&&ac.state==='suspended')ac.resume();
+  snd.setAttribute('aria-pressed',sound);snd.textContent=sound?'音を止める':'音を出す';
+  if(sound)tone(880,.4,.08);
+};
+P.init();fit();setPaused(paused);
+/* 確認用：時間を早送りする */
+window.__sim={P,run(s){mute=true;for(let i=0;i<s*120;i++)P.step(1/120);mute=false;return P.dbg?P.dbg():null;}};
+requestAnimationFrame(t=>{prev=t;frame(t);});
+})();
+
+</script>

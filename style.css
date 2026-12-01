@@ -230,6 +230,7 @@ nav .languageToggle:hover::after {
 .cat-action   { --accent: #e53935; }
 .cat-tabletop { --accent: #2e7d32; }
 .cat-rpg      { --accent: #8e24aa; }
+.cat-watch    { --accent: #00838f; }
 .cat-pages    { --accent: #f4511e; }
 
 /* 分類ボタン。ゲーム一覧を見ている間はヘッダーの下に貼りつく */

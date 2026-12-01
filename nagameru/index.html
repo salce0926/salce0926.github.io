@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="description" content="輪ぬけ玉・ふくらむ玉・いろそろえ。光る玉の動きを、ただ眺めるためのページ。">
+<meta name="theme-color" content="#070b16">
+<meta property="og:type" content="website">
+<meta property="og:title" content="玉眺め">
+<meta property="og:description" content="輪ぬけ玉・ふくらむ玉・いろそろえ。光る玉の動きを、ただ眺めるためのページ。">
+<meta property="og:url" content="https://salce0926.github.io/nagameru/">
+<meta property="og:image" content="https://salce0926.github.io/nagameru/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-180.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="玉眺め">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<style>body{margin:0;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}</style>
+<title>玉眺め</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Zen+Kaku+Gothic+New:wght@500;700&display=swap">
+<style>
+/* 上に作品の切り替え札を一列、その下いっぱいに作品。夜の科学館のような暗い配色ひとつに決めている */
+:root{
+  --bg:#070b16; --panel:#101830; --fg:#dbe6ff; --muted:#7f8db3; --line:#27345c; --glow:#8fb8ff;
+  --body:"Zen Kaku Gothic New","Hiragino Kaku Gothic ProN","Yu Gothic",sans-serif;
+  color-scheme:dark;
+}
+html{height:100%}
+body{height:100vh;height:100dvh}
+body{background:var(--bg);color:var(--fg);font-family:var(--body);font-weight:500;display:flex;flex-direction:column;overflow:hidden}
+nav{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;padding-block:8px 2px;
+  padding-left:max(16px, env(safe-area-inset-left, 0px));padding-right:max(16px, env(safe-area-inset-right, 0px))}
+nav::-webkit-scrollbar{display:none}
+nav a{flex:none;font-weight:700;font-size:13px;color:var(--muted);text-decoration:none;background:var(--panel);
+  border:1px solid var(--line);border-radius:999px;padding:7px 13px;white-space:nowrap}
+nav a[aria-current="page"]{color:var(--glow);border-color:var(--glow)}
+nav a:focus-visible{outline:2px solid var(--glow);outline-offset:2px}
+iframe{flex:1;min-height:0;width:100%;border:0;display:block;background:var(--bg)}
+</style>
+</head>
+<body>
+
+<nav id="nav" aria-label="作品の切り替え">
+  <a href="#wanuke" data-f="wa-nuke">輪ぬけ玉</a>
+  <a href="#fukuramu" data-f="fukuramu">ふくらむ玉</a>
+  <a href="#irosoroe" data-f="iro-soroe">いろそろえ</a>
+</nav>
+<iframe id="view" title="作品"></iframe>
+
+<script>
+(function(){
+  const links=[...document.querySelectorAll('#nav a')],view=document.getElementById('view');
+  let cur='';
+  function show(){
+    let id=location.hash.slice(1);
+    if(!links.some(a=>a.hash.slice(1)===id)){try{id=localStorage.getItem('last')||'';}catch(e){id='';}}
+    const a=links.find(x=>x.hash.slice(1)===id)||links[0];id=a.hash.slice(1);
+    links.forEach(x=>x.toggleAttribute('aria-current',x===a)&&x.setAttribute('aria-current','page'));
+    if(id!==cur){cur=id;view.contentWindow.location.replace('p/'+a.dataset.f+'.html');view.title=a.textContent;a.scrollIntoView({inline:'nearest',block:'nearest'});}
+    try{localStorage.setItem('last',id);}catch(e){}
+  }
+  addEventListener('hashchange',show);show();
+})();
+</script>
+</body>
+</html>
