@@ -567,15 +567,17 @@ function analyze(world){
 }
 
 // 戻り解きの区域ごとに、その手引き（A.back）を受け取った直後に、前から灯っていたその区域で新たに埋まるマスの数
-function backCounts(world,sim){
-  sim=sim||makeSim(world);const n=world.areas.length,cnt=new Int32Array(n);let allowed=0;
-  for(let guard=0;guard<12;guard++){const pending=[];
+// 「手引きの前は埋まらない」は、いちばん強い解き方で確かめる（弱い解き方だと、人が少し粘れば手引き無しで埋まってしまう）
+const strongW=w=>Object.assign(Object.create(w),{level:2});
+function backCounts(world,sim,ssim){
+  sim=sim||makeSim(world);ssim=ssim||makeSim(strongW(world));const n=world.areas.length,cnt=new Int32Array(n);let allowed=0;
+  for(let guard=0;guard<12;guard++){const pending=[];const prev=allowed;
     const r=sim.run(t=>{if(allowed>>t&1)return true;if(!pending.includes(t))pending.push(t);return false;});
     if(!pending.length)break;for(const t of pending)allowed|=1<<t;
     const want=[];for(let a=0;a<n;a++){const A=world.areas[a];if(A.back>=0&&pending.includes(A.back)){if(r.lit[a])want.push(a);else cnt[a]=-1;}}
     if(!want.length)continue;
-    const q=sim.run(t=>allowed>>t&1);
-    for(const a of want){const A=world.areas[a];let k=0;for(let c=0;c<A.NC;c++){const g=A.g[c];if(c!==A.bossCell&&!r.known[g]&&q.known[g])k++;}cnt[a]=k;}}
+    const q=sim.run(t=>allowed>>t&1),rs=ssim.run(t=>prev>>t&1);
+    for(const a of want){const A=world.areas[a];let k=0;for(let c=0;c<A.NC;c++){const g=A.g[c];if(c!==A.bossCell&&!r.known[g]&&!rs.known[g]&&q.known[g])k++;}cnt[a]=k;}}
   return cnt;
 }
 // ボスを越える前に、ボスのマスの数字が推理で決まってしまうボスの数（強めの解き方で確かめる）
@@ -778,12 +780,13 @@ function* generateWorld(seed,size,level){
   const backOK=()=>{const bc=backCounts(world);const okT=new Set();for(let a=0;a<n;a++)if(areas[a].back>=0&&bc[a]>=backNeed(areas[a]))okT.add(areas[a].back);
     for(let a=0;a<n;a++)if(areas[a].back>=0&&!okT.has(areas[a].back))return false;return true;};
   // --- 使われていない印を消す（主役の印は残す） ---
+  const ssim=makeSim(strongW(world));
   areas.forEach((A,a)=>{
     for(const cl of shuffle(A.clues.slice(),rng)){
       if(cl.t===A.theme)continue;
       const i=A.clues.indexOf(cl);
-      A.clues.splice(i,1);sim.invalidateArea(a);
-      if(!sim.run().complete||(cl.t===A.back&&backCounts(world,sim)[a]<backNeed(A))){A.clues.splice(i,0,cl);sim.invalidateArea(a);}
+      A.clues.splice(i,1);sim.invalidateArea(a);ssim.invalidateArea(a);
+      if(!sim.run().complete||(cl.t===A.back&&backCounts(world,sim,ssim)[a]<backNeed(A))){A.clues.splice(i,0,cl);sim.invalidateArea(a);ssim.invalidateArea(a);}
     }
     setMask(A);
   });
@@ -794,7 +797,7 @@ function* generateWorld(seed,size,level){
     const sig=()=>analyze(world).map(s=>s.next.join(',')).join('|');const base=sig();
     // 戻り解きの区域は、灯った時点で埋まらないマスを backNeed より減らさない
     const bc0=backCounts(world);
-    const bsim=makeSim(world);const backLost=g=>{bsim.invalidate(g);const bc=backCounts(world,bsim);for(let a=0;a<n;a++)if(areas[a].back>=0&&bc[a]<Math.min(bc0[a],backNeed(areas[a])))return true;return false;};
+    const bsim=makeSim(world),bssim=makeSim(strongW(world));const backLost=g=>{bsim.invalidate(g);bssim.invalidate(g);const bc=backCounts(world,bsim,bssim);for(let a=0;a<n;a++)if(areas[a].back>=0&&bc[a]<Math.min(bc0[a],backNeed(areas[a])))return true;return false;};
     // 重なりの数字がすべて分かっていても、主役の印を読まないと解き切れないこと
     const plainOK=A=>{if(A.theme<0)return false;const v=new Uint8Array(A.NC);const sh=new Set(A.shList);
       for(let c=0;c<A.NC;c++)if(world.ggiven[A.g[c]]||sh.has(c))v[c]=A.sol[c];
@@ -807,7 +810,7 @@ function* generateWorld(seed,size,level){
       for(const c of shuffle([...Array(A.NC).keys()],rng)){
         if(cnt>=floor)break;const g=A.g[c];if(world.ggiven[g]||sh.has(c)||c===A.toolCell||c===A.bossCell)continue;
         world.ggiven[g]=1;
-        if(plainOK(A)||sig()!==base||backLost(g)||bossLeaks(world,bsim,near)>bl1){world.ggiven[g]=0;bsim.invalidate(g);}else cnt++;
+        if(plainOK(A)||sig()!==base||backLost(g)||bossLeaks(world,bsim,near)>bl1){world.ggiven[g]=0;bsim.invalidate(g);bssim.invalidate(g);}else cnt++;
       }
       yield 0.85+0.15*a/n;
     }
@@ -879,6 +882,27 @@ const ICON=[
  '<rect x="10" y="13" width="3.5" height="7" fill="#a8e6ff"/><rect x="14.5" y="9" width="3.5" height="11" fill="#a8e6ff"/><rect x="19" y="4" width="3.5" height="16" fill="#a8e6ff"/><path d="M2 9L7 12.5L2 16Z" fill="#a8e6ff"/>'
 ];
 const icon=t=>`<svg viewBox="0 0 24 24">${ICON[t]}</svg>`;
+// 手引きの例：盤と同じ描き方で、印と数字が入った小さな図（座標は1マス=100）
+const EXAMPLE=(()=>{const D='#241f31',row=vs=>vs.map((v,i)=>[i,0,v]);
+  const ln=(pts,col,w,op)=>`<polyline points="${pts}" fill="none" stroke="${col}" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round" opacity="${op||1}"/>`;
+  return {
+  [T_WHITE]:{c:row([4,5]),top:`<circle cx="100" cy="50" r="13" fill="#fff" stroke="#15121c" stroke-width="3"/>`,say:'4と5は差が1。'},
+  [T_BLACK]:{c:row([3,6]),top:`<circle cx="100" cy="50" r="13" fill="#0c0a11" stroke="#fff" stroke-width="3"/>`,say:'6は3のちょうど2倍。'},
+  [T_INEQ]:{c:row([2,7]),top:ln('110,35 90,50 110,65','#241f31',11)+ln('110,35 90,50 110,65','#7fd6ff',5),say:'先が向いている2のほうが小さい。'},
+  [T_PARITY]:{c:row([3,8]),under:`<circle cx="50" cy="50" r="40" fill="#4b4463"/><rect x="112" y="12" width="76" height="76" fill="#4b4463"/>`,say:'丸の3は奇数、四角の8は偶数。'},
+  [T_THERMO]:{c:row([2,5,8]),under:ln('50,50 150,50 250,50','#5d557c',22)+`<circle cx="50" cy="50" r="33" fill="#5d557c"/>`,say:'根元の2から、5、8と大きくなる。'},
+  [T_CAGE]:{c:row([4,5]),under:`<path d="M9 9H191M9 91H191M9 9V91M191 9V91" fill="none" stroke="#ffd27a" stroke-width="2.5" stroke-dasharray="9 7"/>`,top:`<text x="13" y="31" font-size="23" font-weight="700" fill="#ffd27a" stroke="${D}" stroke-width="5" paint-order="stroke">9</text>`,say:'4＋5で、囲いの隅の9。'},
+  [T_ARROW]:{c:row([7,3,4]),under:`<circle cx="50" cy="50" r="40" fill="none" stroke="#ff9e6b" stroke-width="5" opacity=".9"/>`+ln('90,50 268,50','#ff9e6b',6,.9)+ln('248.8,64.4 268,50 248.8,35.6','#ff9e6b',6,.9),say:'矢の上の3＋4で、丸の7。'},
+  [T_FAR]:{c:row([2,8,3]),under:ln('50,50 150,50 250,50','#5fd18a',16,.6),say:'2と8は6、8と3は5ちがう。'},
+  [T_ZIP]:{c:row([3,1,7,6,4]),under:ln('50,50 450,50','#c49bff',16,.6)+`<path d="M250 20L272 50L250 80L228 50Z" fill="none" stroke="#c49bff" stroke-width="5" opacity=".9"/>`,say:'3＋4も、1＋6も、まん中の7。'},
+  [T_QUAD]:{c:[[0,0,3],[1,0,1],[0,1,8],[1,1,7]],top:`<circle cx="100" cy="100" r="31" fill="#f2ecff" stroke="#15121c" stroke-width="4"/><text x="100" y="111" text-anchor="middle" font-size="30" font-weight="800" fill="#15121c">37</text>`,say:'3と7が、まわりの4マスのどこかに入る。'},
+  [T_SKY]:{c:row([2,4,1,3]),left:70,top:`<path transform="translate(-30 50)" d="M-22 -23H8L24 0L8 23H-22Z" fill="#12303c" stroke="#a8e6ff" stroke-width="3" stroke-linejoin="round"/><text x="-33" y="62" text-anchor="middle" font-size="34" font-weight="800" fill="#a8e6ff">2</text>`,say:'左から見ると2と4が見える（1と3は4の陰）。'}};})();
+function toolExample(t){const E=EXAMPLE[t];if(!E)return '';
+  const W=Math.max(...E.c.map(c=>c[0]))+1,H=Math.max(...E.c.map(c=>c[1]))+1,L=E.left||10;
+  let h='';for(const [x,y] of E.c)h+=`<rect x="${x*100}" y="${y*100}" width="100" height="100" fill="#241f31" stroke="#4a4262" stroke-width="3"/>`;
+  h+=E.under||'';for(const [x,y,v] of E.c)h+=`<text x="${x*100+50}" y="${y*100+71}" text-anchor="middle" font-size="60" font-weight="600" fill="#e6dff2">${v}</text>`;h+=E.top||'';
+  const vw=W*100+L+10,vh=H*100+20;
+  return `<span style="display:flex;align-items:center;gap:10px;margin-top:6px;flex-wrap:wrap"><svg viewBox="${-L} -10 ${vw} ${vh}" style="width:${Math.round(vw*0.42)}px;height:${Math.round(vh*0.42)}px;max-width:100%;flex:none">${h}</svg><span style="color:var(--dim);font-size:12px">例：${E.say}</span></span>`;}
 const BOSSICON='<svg viewBox="0 0 24 24"><path d="M12 3L20 12L12 21L4 12Z" fill="#ffc76a" stroke="#5a3d12" stroke-width="1.5"/></svg>';
 // MW/MS＝本盤とその進み具合。W/S＝いま見ている盤（ボスの盤に入ると入れ替わる）
 let MW=null,MS=null,W=null,S=null,BV=-1,memoMode=false,toastTimer=0,lastTick=0,CELL=40,zoomOut=false;
@@ -1239,6 +1263,7 @@ function bossReturn(){const r=bossRet;bossRet=null;$('overlay').classList.remove
   for(const b of r.newly)logPush('a'+b);
   if(r.newly.length)setTimeout(()=>toast(r.newly.map(b=>`「${MW.areas[b].name}」`).join('')+'に灯りがともった',3600),3700);
   if(r.newly.length)setTimeout(()=>{if(BV<0)centerOn(areaCenter(r.newly[0]),true);},300);
+  tryFinish();  // 大灯のあとに脇のボスを最後に越えたときも、光の道へ進む
 }
 
 // ---------- 操作 ----------
@@ -1275,8 +1300,8 @@ function backTo(t){const out=MW.areas.map((A,a)=>a).filter(a=>MS.lit[a]&&areaCou
   MW.bosses.forEach((b,k)=>{if(!bossDone(k)&&MS.lit[b.host]&&(b.typeMask>>t&1))out.push(`「${BI(k).name}」`);});return out;}
 function areaCount2(a){const A=MW.areas[a];let k=0;for(let c=0;c<A.NC;c++){const g=A.g[c];if(MW.ggiven[g]||MS.filled[g])k++;}return k;}
 function toolBody(t){const back=backTo(t);
-  return `<div class="rule">${icon(t)}<div><b>「${TOOLS[t].name}」が読めるようになった</b>${TOOLS[t].rule}</div></div>
-  <p>${back.length?`${back.join('')}の${TOOLS[t].name}が、いまから手がかりになります。戻って解き直してみてください。`:'回廊じゅうの同じ印が、いまから手がかりになります。'}</p>`;}
+  return `<div class="rule">${icon(t)}<div><b>「${TOOLS[t].name}」が読めるようになった</b>${TOOLS[t].rule}${toolExample(t)}</div></div>
+  <p>${back.length?'前に通った区域にも、この印がある。いまなら埋まるマスがあるかも。':'これから先、この印が手がかりになる。'}</p>`;}
 function showTool(t){
   dialog(`<h2>手引きを見つけた</h2>${toolBody(t)}<div class="row"><button class="pri" data-a="close">つづける</button></div>`);
 }
@@ -1578,7 +1603,7 @@ function showRules(){
   <p>印が無い場所については、何も決まりません（「印が無いから差は1ではない」とは言えません）。</p>`;
   MW.bosses.forEach((b,k)=>{if(!MS.log.includes('bi'+k))return;h+=`<h3>${BI(k).name}の決まり</h3>`+bossRuleBox(k);});
   h+=`<h3>手引き</h3>`;
-  for(const t of MW.toolTypes)h+=(MS.tools>>t&1)?`<div class="rule">${icon(t)}<div><b>${TOOLS[t].name}</b>${TOOLS[t].rule}</div></div>`
+  for(const t of MW.toolTypes)h+=(MS.tools>>t&1)?`<div class="rule">${icon(t)}<div><b>${TOOLS[t].name}</b>${TOOLS[t].rule}${toolExample(t)}</div></div>`
     :`<div class="rule lock"><svg viewBox="0 0 24 24"><text x="12" y="18" text-anchor="middle" font-size="16" fill="#8d84a6">？</text></svg><div><b>？？？</b>まだ見つけていない</div></div>`;
   dialog(h+`<div class="row"><button class="pri" data-a="close">とじる</button></div>`);
 }
@@ -1656,7 +1681,7 @@ $('dialog').addEventListener('click',e=>{
   else if(a==='evgo'){closeDialog();setZoom(false,MS.ev.path[0]);}
   else if(a==='go'){dq=[];closeDialog();if(BV>=0)exitBoss();const r=+b.dataset.r;S.cur=r;S.sel=-1;setZoom(false,areaCenter(r));}
   else if(a==='cont'){
-    let ok=false;try{ok=load();if(ok){hist=[];redo=[];dq=[];closeDialog();setZoom(false,S.sel>=0?S.sel:areaCenter(S.cur));}}catch(e){loadError='表示: '+(e&&e.message||e);ok=false;MW=W=null;}
+    let ok=false;try{ok=load();if(ok){hist=[];redo=[];dq=[];closeDialog();setZoom(false,S.sel>=0?S.sel:areaCenter(S.cur));tryFinish();}}catch(e){loadError='表示: '+(e&&e.message||e);ok=false;MW=W=null;}
     if(!ok)dialog(`<h2>つづきを読めませんでした</h2><p>保存データの読み込みで問題が起きました。この画面をスクショで送ってください。</p>
       <p style="color:var(--dim);font-size:12px;word-break:break-all">${(loadError||'不明').replace(/[<>&]/g,'')}</p>
       <div class="row"><button data-a="new">新しい回廊</button></div>`);}
