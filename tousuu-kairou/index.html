@@ -1,0 +1,1693 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#15121c">
+<title>灯数回廊</title>
+<meta name="description" content="数独でできた回廊に、灯りをともしながら塔のてっぺんを目指すパズル。区域ごとの印を読み解き、ボスの盤を越えていく。">
+<meta property="og:type" content="website">
+<meta property="og:title" content="灯数回廊">
+<meta property="og:description" content="数独でできた回廊に、灯りをともしながら塔のてっぺんを目指すパズル。区域ごとの印を読み解き、ボスの盤を越えていく。">
+<meta property="og:url" content="https://salce0926.github.io/tousuu-kairou/">
+<meta property="og:image" content="https://salce0926.github.io/tousuu-kairou/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-180.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="灯数回廊">
+<style>
+:root{--bg:#15121c;--panel:#211c2c;--line:#3b3450;--ink:#e6dff2;--dim:#8d84a6;--gold:#ffc76a;--bad:#ff6b6b}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+[hidden]{display:none!important}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font-family:-apple-system,BlinkMacSystemFont,"Hiragino Sans","Noto Sans JP",sans-serif;overscroll-behavior:none}
+body{touch-action:manipulation;user-select:none;-webkit-user-select:none}
+#app{height:100dvh;max-width:540px;margin:0 auto;display:flex;flex-direction:column;padding:env(safe-area-inset-top) 6px calc(env(safe-area-inset-bottom) + 6px)}
+header{display:flex;align-items:center;gap:8px;height:46px;flex:none}
+header button{background:none;border:0;color:var(--ink);font-size:22px;width:40px;height:40px;border-radius:8px}
+#roomInfo{flex:1;min-width:0;cursor:pointer}
+#roomName{font-size:16px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#progress{font-size:11px;color:var(--dim)}
+#mini{flex:none;padding:3px;border-radius:8px;background:var(--panel);border:1px solid var(--line);display:flex;align-items:center}
+#mini svg{display:block}
+#tools{display:flex;gap:5px;height:32px;flex:none;align-items:center;overflow-x:auto;scrollbar-width:none}
+#tools::-webkit-scrollbar{display:none}
+.chip{flex:none;display:flex;align-items:center;gap:4px;height:26px;padding:0 8px;border-radius:13px;background:var(--panel);border:1px solid var(--line);font-size:12px;color:var(--dim)}
+.chip.on{color:var(--ink);border-color:#6c6090}
+.chip svg{width:16px;height:16px}
+#boardBox{flex:1;min-height:0;position:relative;margin-top:2px}
+#boardWrap{position:absolute;inset:0;overflow:auto;display:flex;overscroll-behavior:contain;scrollbar-width:none;border-radius:8px;background:#0c0a11}
+#boardWrap::-webkit-scrollbar{display:none}
+#board{margin:auto;flex:none;display:block;touch-action:pan-x pan-y}
+header button.zb{width:auto;height:34px;font-size:13px;padding:0 10px;border:1px solid var(--line);background:var(--panel);flex:none}
+#dialog p.note{font-family:"Hiragino Mincho ProN","Yu Mincho","Noto Serif JP",serif;font-size:15px;line-height:1.95;margin:10px 0}
+#dialog p.notecap{color:var(--dim);font-size:12px;text-align:right;margin:0 0 6px}
+.hp-text p.hp-area{color:var(--dim);font-size:12px}
+#toast{position:absolute;left:50%;top:8px;z-index:6;transform:translateX(-50%);background:#000c;border:1px solid var(--gold);color:var(--gold);padding:7px 14px;border-radius:18px;font-size:13px;max-width:92%;text-align:center;opacity:0;transition:opacity .25s;pointer-events:none;z-index:5}
+#toast.show{opacity:1}
+#pad{flex:none;display:flex;flex-direction:column;gap:5px;padding-top:6px}
+.padrow{display:grid;gap:5px}
+.fnrow{grid-template-columns:1fr 1.35fr 1fr .75fr .75fr}
+#pad button.fn.ur{font-size:22px}
+#pad button:disabled{opacity:.28}
+.digrow{grid-template-columns:repeat(5,1fr)}
+#pad .fnrow button{height:40px}
+#pad button{height:52px;border-radius:10px;border:1px solid var(--line);background:var(--panel);color:var(--ink);font-size:26px;font-weight:600;position:relative;padding:0}
+#pad button:active{background:#352d47}
+#pad button small{position:absolute;right:5px;bottom:2px;font-size:10px;color:var(--dim);font-weight:400}
+#pad button.done{opacity:.28}
+#pad button.fn{font-size:13px;font-weight:600}
+#pad button.fn.on{background:var(--gold);color:#221a08;border-color:var(--gold)}
+#hintPanel{flex:none;max-height:40dvh;overflow:auto;padding:8px 4px 0;display:flex;flex-direction:column;gap:6px}
+.hp-text p{margin:0 0 6px;font-size:14px;line-height:1.65}
+.hp-text b{color:#7fd6ff}
+.hp-btns{display:flex;flex-wrap:wrap;gap:6px;padding-bottom:2px}
+.hp-btns button{flex:1 1 40%;min-height:42px;border-radius:10px;border:1px solid var(--line);background:var(--panel);color:var(--ink);font-size:14px}
+.hp-btns button.pri{background:var(--gold);color:#221a08;border-color:var(--gold);font-weight:700}
+#overlay{position:fixed;inset:0;background:#0b0910e6;display:none;align-items:center;justify-content:center;z-index:20;padding:16px}
+#overlay.show{display:flex}
+#dialog{background:var(--panel);border:1px solid var(--line);border-radius:14px;max-width:460px;width:100%;max-height:88dvh;overflow:auto;padding:18px}
+#dialog h2{margin:0 0 10px;font-size:19px;color:var(--gold)}
+#dialog h3{margin:14px 0 4px;font-size:14px;color:var(--gold)}
+#dialog p{margin:6px 0;font-size:14px;line-height:1.7}
+#dialog .row{display:flex;gap:8px;margin:8px 0}
+#dialog button{flex:1;min-height:46px;border-radius:10px;border:1px solid var(--line);background:#2c2540;color:var(--ink);font-size:15px;padding:6px 8px}
+#dialog button.pri{background:var(--gold);color:#221a08;border-color:var(--gold);font-weight:700}
+#dialog button.sel{border-color:var(--gold);color:var(--gold)}
+#dialog .rule{display:flex;gap:10px;align-items:flex-start;padding:8px 0;border-top:1px solid var(--line);font-size:13px;line-height:1.6}
+#dialog .rule svg{width:34px;height:34px;flex:none}
+#dialog .rule b{display:block;font-size:14px}
+#dialog .lock{color:var(--dim)}
+.mapgrid{display:grid;gap:6px;margin:10px 0}
+.mapgrid button{min-height:64px!important;font-size:12px!important;line-height:1.4;padding:4px!important}
+.mapgrid button.dark{opacity:.35}
+.mapgrid button.cur{border-color:#fff!important}
+.mapgrid button.full{color:var(--gold)}
+.bar{height:8px;border-radius:4px;background:#0006;overflow:hidden;margin-top:12px}
+.bar i{display:block;height:100%;width:0;background:var(--gold)}
+@keyframes pulse{0%,100%{opacity:1}50%{opacity:.25}}
+.pulse{animation:pulse 1s infinite}
+@keyframes shake{0%,100%{transform:translateX(0)}25%{transform:translateX(-5px)}75%{transform:translateX(5px)}}
+.shake{animation:shake .18s 2}
+</style>
+</head>
+<body>
+<div id="app">
+  <header>
+    <button id="menuBtn" aria-label="メニュー">☰</button>
+    <div id="roomInfo"><div id="roomName"></div><div id="progress"></div></div>
+    <button id="zoomBtn" class="zb">全体</button>
+    <div id="mini"></div>
+  </header>
+  <div id="tools"></div>
+  <div id="boardBox"><div id="boardWrap"><svg id="board"></svg></div><div id="toast"></div></div>
+  <div id="pad"></div>
+  <div id="hintPanel" hidden></div>
+</div>
+<div id="overlay"><div id="dialog"></div></div>
+
+<script id="core">
+// ===================== コア（盤面生成・論理ソルバー）DOM非依存 =====================
+// ボスの盤だけの決まり：斜めの線・窓・桂馬の位置・斜めのとなり
+const EX_DIAG=1,EX_WIN=2,EX_KNIGHT=4,EX_KING=8;
+const EXR=[{f:EX_DIAG,name:'斜めの線',rule:'盤を斜めに横切る2本の線の上にも、1〜9が1つずつ入る。'},
+ {f:EX_WIN,name:'窓',rule:'色のついた4つの窓（3×3）の中にも、1〜9が1つずつ入る。'},
+ {f:EX_KNIGHT,name:'桂馬の位置',rule:'将棋の桂馬（チェスのナイト）の跳び方で届く2マスには、同じ数字が入らない。'},
+ {f:EX_KING,name:'斜めのとなり',rule:'斜めにとなり合う2マスにも、同じ数字が入らない。'}];
+const KNIGHT=[[1,2],[2,1],[-1,2],[-2,1],[1,-2],[2,-1],[-1,-2],[-2,-1]];
+// 区域の形（n×n・ブロックは縦bh×横bw・追加の決まりex）ごとの行・列・ブロックと、同じ数字を置けない相手
+const GEO={};
+function geo(R){const n=R.n||9,reg=R.reg||null,bh=R.bh||3,bw=R.bw||3,ex=R.ex|0,key=n+'_'+(reg?reg.join(''):bh+'_'+bw)+'_'+ex;if(GEO[key])return GEO[key];
+  const NC=n*n,ROW=[],COL=[],BOX=[],bpr=n/bw;
+  for(let c=0;c<NC;c++){ROW[c]=c/n|0;COL[c]=c%n;BOX[c]=reg?reg[c]:(ROW[c]/bh|0)*bpr+(COL[c]/bw|0);}
+  const UN=[],KIND=[],UNAME=[];
+  for(let i=0;i<n;i++){UN.push([]);KIND.push('row');UNAME.push(`${i+1}行目`);}
+  for(let i=0;i<n;i++){UN.push([]);KIND.push('col');UNAME.push(`${i+1}列目`);}
+  for(let i=0;i<n;i++){UN.push([]);KIND.push('box');UNAME.push(reg?'この形の区切り':'このブロック');}
+  for(let c=0;c<NC;c++){UN[ROW[c]].push(c);UN[n+COL[c]].push(c);UN[2*n+BOX[c]].push(c);}
+  if(ex&EX_DIAG){const a=[],b=[];for(let i=0;i<n;i++){a.push(i*n+i);b.push(i*n+n-1-i);}UN.push(a,b);KIND.push('diag','diag');UNAME.push('この斜めの線','この斜めの線');}
+  if((ex&EX_WIN)&&n===9)for(const [r0,c0] of [[1,1],[1,5],[5,1],[5,5]]){const u=[];for(let r=0;r<3;r++)for(let c=0;c<3;c++)u.push((r0+r)*9+c0+c);UN.push(u);KIND.push('win');UNAME.push('この窓');}
+  const PE=[],CU=[];
+  for(let c=0;c<NC;c++){const st=new Set();CU.push([]);
+    UN.forEach((u,i)=>{if(u.includes(c)){CU[c].push(i);for(const d of u)if(d!==c)st.add(d);}});
+    const add=(dr,dk)=>{const rr=ROW[c]+dr,kk=COL[c]+dk;if(rr>=0&&rr<n&&kk>=0&&kk<n)st.add(rr*n+kk);};
+    if(ex&EX_KNIGHT)for(const [a,b] of KNIGHT)add(a,b);
+    if(ex&EX_KING)for(const [a,b] of [[1,1],[1,-1],[-1,1],[-1,-1]])add(a,b);
+    PE.push([...st]);}
+  const words=['行・列・ブロック'].concat(EXR.filter(r=>ex&r.f).map(r=>r.name));
+  return GEO[key]={n,bh,bw,reg,ex,NC,FULL:(1<<n)-1,ROW,COL,BOX,UN,KIND,UNAME,PE,CU,PEERTXT:'同じ'+words.join('・')};}
+const POP=new Uint8Array(512);for(let i=1;i<512;i++)POP[i]=POP[i>>1]+(i&1);
+const DIG=new Uint8Array(512);for(let d=1;d<=9;d++)DIG[1<<(d-1)]=d;
+const T_WHITE=0,T_BLACK=1,T_INEQ=2,T_PARITY=3,T_THERMO=4,T_CAGE=5,T_ARROW=6,T_FAR=7,T_ZIP=8,T_QUAD=9,T_SKY=10;
+const NEWT=[T_ARROW,T_FAR,T_ZIP,T_QUAD,T_SKY];
+const SUP_FAR=[0];for(let d=1;d<=9;d++){let m=0;for(let e=1;e<=9;e++)if(Math.abs(d-e)>=5)m|=1<<(e-1);SUP_FAR.push(m);}
+// 新しい印（しるべ矢・へだて糸・天秤棒・四つ星）：候補 cand と確定 val から、各マスに残せる数字を返す [マス, 残せる数字, 理由の補足]
+function clueSupport(cl,cand,val,level){
+  const out=[],unk=cs=>{let k=0;for(const c of cs)if(!val[c])k++;return k;};
+  if(cl.t===T_ARROW){const cs=[cl.c].concat(cl.cells);if(level===0&&unk(cs)>1)return out;
+    const L=cl.cells.length,sup=new Array(L+1).fill(0),ch=[];
+    (function rec(i,sum){if(i===L){if(cand[cl.c]>>(sum-1)&1){sup[0]|=1<<(sum-1);for(let j=0;j<L;j++)sup[j+1]|=1<<(ch[j]-1);}return;}
+      const m=cand[cl.cells[i]];for(let d=1;d<=9&&sum+d<=9;d++)if(m>>(d-1)&1){ch[i]=d;rec(i+1,sum+d);}})(0,0);
+    cs.forEach((c,j)=>out.push([c,sup[j]]));}
+  else if(cl.t===T_FAR){const cs=cl.cells;
+    for(let i=0;i<cs.length;i++){const c=cs[i];if(val[c])continue;let m=cand[c];
+      for(const j of [i-1,i+1]){if(j<0||j>=cs.length)continue;const o=cs[j];if(level===0&&!val[o])continue;
+        let k=0;for(let d=1;d<=9;d++)if((m>>(d-1)&1)&&(SUP_FAR[d]&cand[o]))k|=1<<(d-1);m=k;}
+      out.push([c,m]);}}
+  else if(cl.t===T_ZIP){const cs=cl.cells,L=cs.length,mi=(L-1)>>1,m=cs[mi];
+    for(let i=0;i<mi;i++){const a=cs[i],b=cs[L-1-i];if(level===0&&unk([a,b,m])>1)continue;let sa=0,sb=0,sm=0;
+      for(let x=1;x<=9;x++)if(cand[a]>>(x-1)&1)for(let y=1;y<=9&&x+y<=9;y++)if((cand[b]>>(y-1)&1)&&(cand[m]>>(x+y-1)&1)){sa|=1<<(x-1);sb|=1<<(y-1);sm|=1<<(x+y-1);}
+      out.push([a,sa],[b,sb],[m,sm]);}}
+  else if(cl.t===T_QUAD){const cs=cl.cells;
+    for(const d of cl.digs){const h=cs.filter(c=>val[c]===d||(!val[c]&&(cand[c]>>(d-1)&1)));if(h.length===1&&!val[h[0]])out.push([h[0],1<<(d-1),d]);}
+    if(cl.digs.length===4){let m=0;for(const d of cl.digs)m|=1<<(d-1);for(const c of cs)out.push([c,m,0]);}}
+  else if(cl.t===T_SKY){const cs=cl.cells,n=cs.length,N=cl.num;
+    // 端から i 番目に数字 d が来ると、見えるのは多くて i+1+(n-d) 個
+    for(let i=0;i<n;i++){if(val[cs[i]])continue;let m=(N===1&&i===0)?1<<(n-1):(1<<Math.max(0,Math.min(n,n+1+i-N)))-1;
+      if(m!==(1<<n)-1)out.push([cs[i],m,'b']);}
+    // 残りのマスが少なければ、並べ方を全部ためす
+    const u=unk(cs);if(u>0&&u<=[3,4,5][level]){const sup=new Array(n).fill(0),ch=new Array(n);
+      let placed=0;for(const c of cs)if(val[c])placed|=1<<(val[c]-1);
+      (function rec(i,used,mx,k){if(k>N||k+(n-mx)<N)return;
+        if(i===n){if(k===N)for(let j=0;j<n;j++)sup[j]|=1<<(ch[j]-1);return;}
+        const c=cs[i];if(val[c]){ch[i]=val[c];rec(i+1,used,Math.max(mx,val[c]),k+(val[c]>mx?1:0));return;}
+        const m=cand[c]&~used&~placed;for(let d=1;d<=n;d++)if(m>>(d-1)&1){ch[i]=d;rec(i+1,used|1<<(d-1),Math.max(mx,d),k+(d>mx?1:0));}})(0,0,0,0);
+      for(let j=0;j<n;j++)if(!val[cs[j]])out.push([cs[j],sup[j],'p']);}}
+  return out;
+}
+const SUP_WHITE=[0],SUP_BLACK=[0],SUP_GT=[0],SUP_LT=[0];
+for(let d=1;d<=9;d++){
+  let w=0,b=0,g=0,l=0;
+  for(let e=1;e<=9;e++){const bit=1<<(e-1);
+    if(Math.abs(d-e)===1)w|=bit; if(d===2*e||e===2*d)b|=bit; if(e>d)g|=bit; if(e<d)l|=bit;}
+  SUP_WHITE.push(w);SUP_BLACK.push(b);SUP_GT.push(g);SUP_LT.push(l);
+}
+const ODD=0b101010101,EVEN=0b010101010;
+
+// ===================== 物語 =====================
+const STORY={
+ intro:'嵐の夜、崖の上の灯台へつながる回廊の灯りが、ひとつ残らず消えた。沖には、まだ漁から戻らない村の船がいる。灯りがなければ、船は岩場に乗り上げてしまう。',
+ intro2:'見習い灯守のあなたは、夜明けまでに塔のてっぺんの<b>大灯</b>をともさなければならない。',
+ ch:{
+  low:{label:'下の回廊',areas:[
+    ['入口の間','回廊の入口。嵐の音が壁ごしに響いている。灯りはひとつ残らず消えていて、手さぐりで進むしかない。'],
+    ['油の倉','灯りの油をしまっておく倉。棚の樽は、嵐の前にどれも空になっていた。'],
+    ['見張りの間','細い窓から海が見える。沖で、小さな灯りがひとつ揺れている。村の船だ。'],
+    ['古い物置','壊れた灯皿や、ちびた芯が積み上げてある。先代の灯守は、ものを捨てない人だった。']],
+   host:['昇降機の間','上へ続く階段は、途中から崩れ落ちていた。部屋の奥に、古い昇降機が止まっている。']},
+  up:{label:'上の階',areas:[
+    ['鐘の間','昇降機を降りると、大きな鐘の下に出た。風が吹くたびに、鐘がかすかに鳴る。'],
+    ['書庫','灯守の記録が並ぶ棚。開いたままの頁に「潮の高い夜は、水門を閉めること」とある。'],
+    ['濡れた廊下','床がじっとり濡れている。下のほうから、潮の匂いが上がってくる。']],
+   host:['水門の間','床に海水がたまり、くるぶしまで浸かる。下の水門が開いたままで、潮が回廊まで上がってきている。']},
+  water:{label:'水の底だった回廊',areas:[
+    ['貝殻の間','水が引いたあとの床に、貝殻が一面に残っている。歩くたびに、かしゃりと鳴る。'],
+    ['沈んでいた礼拝堂','長いあいだ水の底にあった部屋。壁の絵は、半分だけ色が残っている。'],
+    ['潮だまりの間','くぼみに残った海水に、小さな魚が取り残されている。']],
+   host:['屋上への扉','長い階段の先に、屋上への扉がある。嵐の風に押さえつけられて、びくともしない。']},
+  roof:{label:'屋上',areas:[
+    ['屋上の通路','雨が横なぐりに吹きつける。手すりにつかまって、一歩ずつ進む。'],
+    ['雨よけの小屋','屋上の小さな小屋。ここだけは雨が入らない。'],
+    ['見晴らしの台','回廊の全部と、沖の船が見下ろせる。船の灯りは、さっきより岩場に近い。']]}
+ },
+ lamp:['灯室','塔のてっぺん。大きなレンズの奥に、冷えた大灯がある。夜明けまで、もう時間がない。'],
+ boss:{
+  elev:{name:'錆びた昇降機',ex:EX_KING,rname:'噛み合う歯車',
+   pre:'昇降機は錆びついて止まっている。上の階へ行くには、これを動かすしかない。',
+   intro:'昇降機の歯車は、すっかり錆びついて止まっている。歯の数をそろえて噛み合わせれば、また回るはずだ。',
+   out:'最後の歯が噛み合うと、歯車がきしみながら回りはじめた。昇降機があなたを乗せて、上の階へ上がっていく。',open:'上の階の回廊が、地図に現れた。'},
+  gate:{name:'水門',ex:EX_WIN,rname:'4枚の水門',
+   pre:'水門が開いたままで、奥の回廊は水の底に沈んでいる。',
+   intro:'水門の仕掛けは、4枚の板でできている。板の目盛りをそろえれば、門が閉じるはずだ。',
+   out:'重い音を立てて、水門が閉じた。たまっていた水が引いていく。水の底から、もうひとつの回廊が姿を見せた。',open:'水の底にあった回廊が、地図に現れた。'},
+  wind:{name:'風見',ex:EX_KNIGHT,rname:'桂馬に吹く風',
+   pre:'屋上への扉の前で、嵐の風が渦を巻いている。このままでは扉が開かない。',
+   intro:'扉の脇の風見は、嵐にあおられて、矢がばらばらの向きを指している。矢をそろえれば、仕掛けが風をそらしてくれる。',
+   out:'風見の矢が、ひとつの向きにそろった。風が扉の前からそれて、屋上への扉がゆっくり開いた。',open:'屋上が、地図に現れた。'},
+  final:{name:'大灯',ex:EX_DIAG,rname:'光の筋',
+   pre:'塔のいちばん上、大灯の前に来た。火を入れるには、暗い区域をひとつも残してはならない。',
+   intro:'大灯のレンズは、いくつもの環でできている。環の数をそろえれば、光は斜めに走る筋になって、沖まで届く。',
+   out:'大灯に火が入った。光の筋が嵐を割って、沖まで伸びていく。',open:''},
+  x0:{name:'錠のかかった戸棚',ex:EX_WIN,rname:'4つの錠',
+   pre:'壁ぎわの戸棚に、錠がかかっている。中に何かしまってあるようだ。',
+   intro:'錠の目盛りは、4つの窓に分かれている。目盛りをそろえれば、錠が外れるはずだ。',
+   out:'錠がかちりと外れた。戸棚の奥に、先代の灯守が書き付けた数がひとつ残っていた。',open:''},
+  x1:{name:'絡まった綱',ex:EX_KNIGHT,rname:'跳ねる結び目',
+   pre:'太い綱が床いっぱいに絡まって、足の踏み場もない。',
+   intro:'結び目は、桂馬の跳び方でつながっている。結び目の数をそろえれば、綱はほどける。',
+   out:'最後の結び目がほどけて、綱がするすると床に落ちた。綱の端に、数を刻んだ札が下がっていた。',open:''},
+  x2:{name:'曇ったレンズ',ex:EX_DIAG,rname:'交わる光',
+   pre:'壁に据えた予備のレンズが、潮で白く曇っている。',
+   intro:'レンズを磨くと、斜めに交わる2本の光の筋が見えてきた。筋の数をそろえれば、曇りが晴れる。',
+   out:'曇りが晴れて、レンズの奥にひとつの数が浮かんだ。',open:''},
+  x3:{name:'止まった振り子時計',ex:EX_KING,rname:'噛み合う針',
+   pre:'大きな振り子時計が、嵐の夜のはじまりで止まっている。',
+   intro:'時計の中の歯車は、斜めにも噛み合っている。隣り合う歯をずらしてやれば、また動き出す。',
+   out:'振り子がゆれはじめた。時計の針が、ひとつの数を指して止まった。',open:''},
+  x4:{name:'割れた鏡',ex:EX_KING,rname:'斜めに走るひび',
+   pre:'先代の据えた鏡が一枚、斜めにひび割れている。',
+   intro:'ひびの入った破片が、斜めにも隣り合っている。隣り合う破片の数をずらしてそろえれば、鏡はもとどおりに光を返す。',
+   out:'破片がぴたりと合わさった。鏡に映った窓の外に、ひとつの数が書いてあった。',open:''},
+  x5:{name:'鳴らない鐘',ex:EX_WIN,rname:'4つの響き',
+   pre:'小さな鐘が吊ってあるが、打っても音が出ない。',
+   intro:'鐘の内側に、4つの窓のような刻みがある。刻みをそろえれば、また鳴るはずだ。',
+   out:'澄んだ音が回廊に響いた。鐘の縁に、ひとつの数が刻まれていた。',open:''}
+ },
+ // 章の終わり以外の9×9の区域にいるボス（先は開かない。数字だけ持ち帰る）
+ side:['x0','x1','x2','x3','x4','x5'],
+ evac:{intro:'けれど、港の入口は崖の陰にあって、塔の光が届かない。回廊の窓には、先代の灯守が据えた鏡が残っている。鏡で光を折り曲げて、入口の間の港の扉まで導こう。',
+  done:'光が港の扉を照らした。岩場の手前で、村の船の灯りがゆっくり向きを変えた。'},
+ ending:'夜が明けるころ、嵐はやんでいた。港に、村の船が一艘ずつ帰ってくる。最後の船の舳先で、だれかが塔に向かって手を振っていた。'
+};
+// 広さごとの章立て：章ごとの区域数・きらめくマス（手引き）の数・章の終わりのボス
+const PLAN={s:{ch:['low','up'],cnt:[3,2],cells:[1,1],boss:['elev','final']},
+ m:{ch:['low','up','water'],cnt:[3,3,3],cells:[1,1,1],boss:['elev','gate','final']},
+ l:{ch:['low','up','water','roof'],cnt:[3,3,3,3],cells:[1,1,1,0],boss:['elev','gate','wind','final']}};
+const SIZES={s:{n:5},m:{n:9},l:{n:12}};
+
+function mulberry32(a){return function(){a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296;};}
+function shuffle(arr,rng){for(let i=arr.length-1;i>0;i--){const j=rng()*(i+1)|0;const t=arr[i];arr[i]=arr[j];arr[j]=t;}return arr;}
+
+// 解を作る（残りの候補が最も少ないマスから埋める）。dom=マスごとに入れてよい数字、PE=同じ数字を置けない相手
+function fillGrid(rng,NC,PE,dom,fixed,lim){
+  const g=new Uint8Array(NC);if(fixed)g.set(fixed);let nodes=0;
+  function rec(){
+    let best=-1,bm=0,bn=99;
+    for(let c=0;c<NC;c++){if(g[c])continue;let m=dom[c];for(const p of PE[c])if(g[p])m&=~(1<<(g[p]-1));
+      const k=POP[m];if(k<bn){bn=k;bm=m;best=c;if(!k)return false;}}
+    if(best<0)return true;if(++nodes>(lim||60000))return false;
+    const ds=[];for(let d=1;d<=9;d++)if(bm>>(d-1)&1)ds.push(d);shuffle(ds,rng);
+    for(const d of ds){g[best]=d;if(rec())return true;}
+    g[best]=0;return false;
+  }
+  if(!rec())throw new Error('grid failed'+(fixed?'F':''));return g;
+}
+// 印（手がかり）を解から作る
+// 端のマスの並び。side 0=上から 1=下から 2=左から 3=右から
+function edgeCells(n,side,i){const a=[];for(let k=0;k<n;k++)a.push(side===0?k*n+i:side===1?(n-1-k)*n+i:side===2?i*n+k:i*n+n-1-k);return a;}
+function genClues(sol,G,types,rng,dense,ban,theme,back,edge){
+  const n=G.n,NC=G.NC,f=NC/81;const clues=[];const pairs=[];const B=c=>ban&&ban.has(c);
+  for(let c=0;c<NC;c++){if(B(c))continue;if(G.COL[c]<n-1&&!B(c+1))pairs.push([c,c+1]);if(G.ROW[c]<n-1&&!B(c+n))pairs.push([c,c+n]);}
+  shuffle(pairs,rng);const edgeUsed=new Set();const key=(a,b)=>a*100+b;
+  const base={0:dense?99:8,1:dense?99:6,2:dense?50:12,3:dense?40:9,4:dense?9:3,5:dense?14:4,6:dense?10:3,7:dense?7:2,8:dense?7:2,9:dense?14:4,10:dense?24:6};
+  if(theme>=0&&!dense)base[theme]=[18,12,24,18,7,9,7,5,5,9,14][theme];
+  if(back>=0&&back!==theme&&!dense)base[back]=[22,16,28,22,8,11,9,7,7,11,18][back];
+  const want={};for(const t in base)want[t]=dense?base[t]:Math.max(1,Math.round(base[t]*f));
+  const nbr=c=>{const r=[];if(G.COL[c]>0)r.push(c-1);if(G.COL[c]<n-1)r.push(c+1);if(G.ROW[c]>0)r.push(c-n);if(G.ROW[c]<n-1)r.push(c+n);return r;};
+  for(const t of types){
+    if(t===T_WHITE||t===T_BLACK||t===T_INEQ){
+      let k=0;
+      for(const [a,b] of pairs){ if(k>=want[t])break; if(edgeUsed.has(key(a,b)))continue;
+        const x=sol[a],y=sol[b];
+        if(t===T_WHITE&&Math.abs(x-y)===1){clues.push({t,a,b});edgeUsed.add(key(a,b));k++;}
+        else if(t===T_BLACK&&(x===2*y||y===2*x)){clues.push({t,a,b});edgeUsed.add(key(a,b));k++;}
+        else if(t===T_INEQ){clues.push(x<y?{t,a,b}:{t,a:b,b:a});edgeUsed.add(key(a,b));k++;}
+      }
+    }else if(t===T_PARITY){
+      const cs=shuffle([...Array(NC).keys()].filter(c=>!B(c)),rng).slice(0,want[t]);
+      for(const c of cs)clues.push({t,c,odd:sol[c]%2===1});
+    }else if(t===T_THERMO){
+      const used=new Uint8Array(NC);let made=0;const top=Math.max(2,n-5);
+      for(let tries=0;tries<200&&made<want[t];tries++){
+        let c=rng()*NC|0;if(used[c]||B(c)||sol[c]>top)continue;const path=[c];const len=3+(rng()*3|0);
+        while(path.length<len){
+          const cur=path[path.length-1];
+          const ok=nbr(cur).filter(x=>!used[x]&&!B(x)&&!path.includes(x)&&sol[x]>sol[cur]);
+          if(!ok.length)break;path.push(ok[rng()*ok.length|0]);
+        }
+        if(path.length>=3){for(const x of path)used[x]=1;clues.push({t,cells:path});made++;}
+      }
+    }else if(t===T_SKY){
+      const es=[];for(let side=0;side<4;side++)for(let i=0;i<n;i++){if(edge&&!edge.has(side*n+i))continue;
+        const cells=edgeCells(n,side,i);let mx=0,k=0;for(const c of cells)if(sol[c]>mx){mx=sol[c];k++;}
+        es.push({t,side,idx:i,num:k,cells,w:rng()+0.25*Math.abs(k-2.8)});}
+      es.sort((a,b)=>b.w-a.w);for(const e of es.slice(0,want[t])){delete e.w;clues.push(e);}
+    }else if(NEWT.includes(t)){
+      const occ=new Uint8Array(NC);for(const cl of clues){if(cl.t===T_SKY)continue;if(cl.cells)for(const x of cl.cells)occ[x]=1;if(cl.c!==undefined)occ[cl.c]=1;}
+      const free=x=>x>=0&&x<NC&&!occ[x]&&!B(x);let made=0;
+      for(let tries=0;tries<400&&made<want[t];tries++){const c=rng()*NC|0;if(!free(c))continue;let cl=null;
+        if(t===T_ARROW){if(sol[c]<3)continue;let rest=sol[c];const path=[];let cur=c;
+          for(let s=0;s<4&&rest>0;s++){const ok=nbr(cur).filter(x=>free(x)&&x!==c&&!path.includes(x)&&sol[x]<=rest&&(rest-sol[x]===0?path.length>=1:true));
+            if(!ok.length)break;const x=ok[rng()*ok.length|0];path.push(x);rest-=sol[x];cur=x;}
+          if(rest===0&&path.length>=2)cl={t,c,cells:path};}
+        else if(t===T_FAR){const path=[c];const len=3+(rng()*3|0);
+          while(path.length<len){const cur=path[path.length-1];const ok=nbr(cur).filter(x=>free(x)&&!path.includes(x)&&Math.abs(sol[x]-sol[cur])>=5);if(!ok.length)break;path.push(ok[rng()*ok.length|0]);}
+          if(path.length>=3)cl={t,cells:path};}
+        else if(t===T_ZIP){const nb=nbr(c).filter(free);let found=null;
+          for(const a of shuffle(nb.slice(),rng)){for(const b of nb)if(b!==a&&sol[a]+sol[b]===sol[c]){found=[a,b];break;}if(found)break;}
+          if(found){let cells=[found[0],c,found[1]];
+            if(rng()<0.6){const A2=nbr(found[0]).filter(x=>free(x)&&!cells.includes(x)),B2=nbr(found[1]).filter(x=>free(x)&&!cells.includes(x));
+              outer:for(const x of shuffle(A2,rng))for(const y of B2)if(x!==y&&sol[x]+sol[y]===sol[c]){cells=[x].concat(cells,[y]);break outer;}}
+            cl={t,cells};}}
+        else if(t===T_QUAD){if(G.COL[c]>=n-1||G.ROW[c]>=n-1)continue;const cs=[c,c+1,c+n,c+n+1];if(!cs.every(free))continue;
+          const ds=shuffle([...new Set(cs.map(x=>sol[x]))],rng);const k=Math.min(ds.length,2+(rng()*3|0));cl={t,c,cells:cs,digs:ds.slice(0,k).sort((a,b)=>a-b)};}
+        if(cl){clues.push(cl);for(const x of cl.cells)occ[x]=1;if(cl.c!==undefined)occ[cl.c]=1;made++;}
+      }
+    }else if(t===T_CAGE){
+      const used=new Uint8Array(NC);let made=0;
+      for(let tries=0;tries<200&&made<want[t];tries++){
+        let c=rng()*NC|0;if(used[c]||B(c))continue;const cells=[c];const size=2+(rng()*2|0);
+        while(cells.length<size){
+          const nb=[];for(const cur of cells)nb.push(...nbr(cur));
+          const ok=nb.filter(x=>!used[x]&&!B(x)&&!cells.includes(x)&&!cells.some(y=>sol[y]===sol[x]));
+          if(!ok.length)break;cells.push(ok[rng()*ok.length|0]);
+        }
+        if(cells.length>=2){for(const x of cells)used[x]=1;cells.sort((a,b)=>a-b);
+          clues.push({t,cells,sum:cells.reduce((s,x)=>s+sol[x],0)});made++;}
+      }
+    }
+  }
+  return clues;
+}
+
+// 論理ソルバー。known=プレイヤーの現在値（無ければヒント数字だけ）。lock=数字を入れられないマス（まだ越えていないボスのマス）
+function solveRoom(room,toolMask,level,known,firstOnly,lock){
+  const G=geo(room),NC=G.NC,PE=G.PE,UN=G.UN,sol=room.sol,dom=room.dom;if(lock===undefined)lock=-1;
+  const cand=new Uint16Array(NC),val=new Uint8Array(NC),why=new Int8Array(NC).fill(-1);
+  for(let c=0;c<NC;c++)cand[c]=dom?dom[c]:G.FULL;
+  for(let c=0;c<NC;c++){const v=known?known[c]:(room.given[c]?sol[c]:0);if(v)val[c]=v;}
+  for(let c=0;c<NC;c++)if(val[c]){const b=1<<(val[c]-1);const P=PE[c];for(let i=0;i<P.length;i++)cand[P[i]]&=~b;}
+  for(let c=0;c<NC;c++)if(val[c])cand[c]=1<<(val[c]-1);
+  const clues=[];for(const cl of room.clues)if(toolMask>>cl.t&1)clues.push(cl);
+  let found=null;
+  function assign(c,d,tech,unit){
+    val[c]=d;const b=1<<(d-1);cand[c]=b;const P=PE[c];
+    for(let i=0;i<P.length;i++){const p=P[i];if(!val[p])cand[p]&=~b;}
+    if(firstOnly&&!found)found={cell:c,digit:d,tech,unit,why:why[c]};
+  }
+  function revise(a,b,SUP,t){
+    if(val[a])return false;if(level===0&&!val[b])return false;const m=cand[a],cb=cand[b];let out=0;
+    for(let d=1;d<=9;d++){const bit=1<<(d-1);if((m&bit)&&(SUP[d]&cb))out|=bit;}
+    if(out!==m){cand[a]=out;why[a]=t;return true;}return false;
+  }
+  function restrict(c,mask,t){if(val[c])return false;const m=cand[c]&mask;if(m!==cand[c]){cand[c]=m;why[c]=t;return true;}return false;}
+  function propCage(cl){
+    if(level===0){let open=0;for(const c of cl.cells)if(!val[c])open++;if(open>1)return false;}
+    const cs=cl.cells,n=cs.length,sup=new Array(n).fill(0),ch=new Array(n);
+    (function rec(i,used,sum){
+      if(i===n){if(sum===cl.sum)for(let j=0;j<n;j++)sup[j]|=1<<(ch[j]-1);return;}
+      const m=cand[cs[i]]&~used;
+      for(let d=1;d<=9;d++){const bit=1<<(d-1);if(!(m&bit))continue;if(sum+d>cl.sum)break;ch[i]=d;rec(i+1,used|bit,sum+d);}
+    })(0,0,0);
+    let ch2=false;for(let j=0;j<n;j++)if(restrict(cs[j],sup[j],T_CAGE))ch2=true;return ch2;
+  }
+  function propClues(){
+    let ch=false;
+    for(const cl of clues){
+      switch(cl.t){
+        case T_WHITE:if(revise(cl.a,cl.b,SUP_WHITE,0))ch=true;if(revise(cl.b,cl.a,SUP_WHITE,0))ch=true;break;
+        case T_BLACK:if(revise(cl.a,cl.b,SUP_BLACK,1))ch=true;if(revise(cl.b,cl.a,SUP_BLACK,1))ch=true;break;
+        case T_INEQ:if(revise(cl.a,cl.b,SUP_GT,2))ch=true;if(revise(cl.b,cl.a,SUP_LT,2))ch=true;break;
+        case T_PARITY:if(restrict(cl.c,cl.odd?ODD:EVEN,3))ch=true;break;
+        case T_THERMO:for(let i=0;i+1<cl.cells.length;i++){
+          if(revise(cl.cells[i],cl.cells[i+1],SUP_GT,4))ch=true;if(revise(cl.cells[i+1],cl.cells[i],SUP_LT,4))ch=true;}break;
+        case T_CAGE:if(propCage(cl))ch=true;break;
+        default:for(const [c,m] of clueSupport(cl,cand,val,level))if(m&&restrict(c,m,cl.t))ch=true;
+      }
+    }
+    return ch;
+  }
+  function singles(){
+    let ch=false;
+    for(let c=0;c<NC;c++)if(!val[c]&&c!==lock&&POP[cand[c]]===1){assign(c,DIG[cand[c]],'naked',-1);ch=true;if(found)return true;}
+    for(let u=0;u<UN.length;u++){
+      const U=UN[u];let placed=0;for(const c of U)if(val[c])placed|=1<<(val[c]-1);
+      for(let d=1;d<=G.n;d++){const bit=1<<(d-1);if(placed&bit)continue;let cnt=0,at=-1;
+        for(const c of U){if(!val[c]&&(cand[c]&bit)){cnt++;at=c;}}
+        if(cnt===1&&at!==lock){assign(at,d,'hidden',u);ch=true;placed|=bit;if(found)return true;}
+      }
+    }
+    return ch;
+  }
+  function locked(){
+    let ch=false;
+    for(let u=0;u<UN.length;u++){const U=UN[u];
+      for(let d=1;d<=G.n;d++){const bit=1<<(d-1);const cs=[];
+        for(const c of U){if(val[c]===d){cs.length=0;break;}if(!val[c]&&(cand[c]&bit))cs.push(c);}
+        if(cs.length<2||cs.length>3)continue;
+        for(const v of G.CU[cs[0]]){if(v===u||!cs.every(c=>G.CU[c].includes(v)))continue;
+          for(const c of UN[v])if(!val[c]&&!cs.includes(c)&&(cand[c]&bit)){cand[c]&=~bit;ch=true;}}
+      }
+    }
+    return ch;
+  }
+  function nakedPairs(){
+    let ch=false;
+    for(let u=0;u<UN.length;u++){const U=UN[u],L=U.length;
+      for(let i=0;i<L;i++){const a=U[i];if(val[a]||POP[cand[a]]!==2)continue;
+        for(let j=i+1;j<L;j++){const b=U[j];if(val[b]||cand[b]!==cand[a])continue;
+          const m=cand[a];for(const c of U){if(c!==a&&c!==b&&!val[c]&&(cand[c]&m)){cand[c]&=~m;ch=true;}}
+        }
+      }
+    }
+    return ch;
+  }
+  let changed=true;
+  while(changed){
+    changed=false;
+    if(propClues())changed=true;
+    if(singles())changed=true;
+    if(found)return found;
+    if(!changed&&level>=2){if(locked())changed=true;if(!changed&&nakedPairs())changed=true;}
+  }
+  if(firstOnly)return null;
+  return val;
+}
+
+const MAXC=36,MAXR=44;
+// 不規則な形の区切り：n×n を、つながった n マスずつの n 個の形に分ける（行や列そのままの形は避ける）
+function makeJigsaw(rng,n){
+  const nb=c=>{const r=[],y=c/n|0,x=c%n;if(x>0)r.push(c-1);if(x<n-1)r.push(c+1);if(y>0)r.push(c-n);if(y<n-1)r.push(c+n);return r;};
+  for(let t=0;t<2000;t++){
+    const reg=new Array(n*n).fill(-1),size=new Array(n).fill(0);
+    // 種は各行に1つずつ、列もばらす
+    const cols=shuffle([...Array(n).keys()],rng);for(let r=0;r<n;r++){reg[r*n+cols[r]]=r;size[r]=1;}
+    let ok=true;
+    for(let s=n;s<n*n&&ok;s++){
+      const order=[...Array(n).keys()].filter(r=>size[r]<n).sort((a,b)=>size[a]-size[b]||(rng()-0.5));let grown=false;
+      for(const r of order){const fr=[];for(let c=0;c<n*n;c++)if(reg[c]===r)for(const d of nb(c))if(reg[d]<0)fr.push(d);
+        if(fr.length){reg[fr[rng()*fr.length|0]]=r;size[r]++;grown=true;break;}}
+      if(!grown)ok=false;}
+    if(!ok)continue;
+    let flat=false;for(let r=0;r<n;r++){const cs=[];for(let c=0;c<n*n;c++)if(reg[c]===r)cs.push(c);
+      if(cs.every(c=>(c/n|0)===(cs[0]/n|0))||cs.every(c=>c%n===cs[0]%n))flat=true;}
+    if(flat)continue;
+    const G=geo({n,reg});try{fillGrid(rng,n*n,G.PE,new Uint16Array(n*n).fill((1<<n)-1),null,20000);}catch(e){continue;}
+    return reg;}
+  throw new Error('jigsaw');
+}
+function shapeOf(s,rng){return s===9?{bh:3,bw:3}:s===6?(rng()<0.6?{bh:3,bw:2}:{bh:2,bw:3}):s===4?{bh:2,bw:2}:{reg:makeJigsaw(rng,s)};}
+const geoS=(n,sh)=>geo(Object.assign({n},sh));
+// 光の道：大灯のマスから入口の間の扉まで。縦横にまっすぐ進み、奇数のマスでだけ曲がれる。曲がる回数が最少の道を求める
+function computeEvac(world){
+  const fb=world.bosses.find(b=>b.root===-1),from=fb.g,C=world.cols,N=world.N,sol=world.gsol;
+  const ok=g=>world.cellAreas[g].length>0;
+  const step=(g,d)=>{const x=g%C,y=g/C|0;const nx=x+[1,-1,0,0][d],ny=y+[0,0,1,-1][d];if(nx<0||ny<0||nx>=C||ny>=world.rows)return -1;const q=ny*C+nx;return ok(q)?q:-1;};
+  const INF=1e9,dist=new Int32Array(N*4).fill(INF),prev=new Int32Array(N*4).fill(-1);
+  let dq=[],head=0;const front=[];
+  for(let d=0;d<4;d++){const q=step(from,d);if(q<0)continue;dist[q*4+d]=0;prev[q*4+d]=-2;dq.push(q*4+d);}
+  // 0-1 BFS（まっすぐ=0、曲がる=1）
+  while(head<dq.length||front.length){const s=front.length?front.pop():dq[head++];const g=s>>2,d=s&3,ds=dist[s];
+    for(let e=0;e<4;e++){if(e===(d^1))continue;const turn=e!==d;if(turn&&!(sol[g]&1))continue;
+      const q=step(g,e);if(q<0||q===from)continue;const ns=q*4+e,nd=ds+(turn?1:0);
+      if(nd<dist[ns]){dist[ns]=nd;prev[ns]=s;if(turn)dq.push(ns);else front.push(ns);}}}
+  const A0=world.areas[world.start],cand=[];
+  for(let c=0;c<A0.NC;c++){const g=A0.g[c];if(world.cellAreas[g].length>1||g===from)continue;
+    const r=c/A0.n|0,k=c%A0.n;if(r!==0&&k!==0&&r!==A0.n-1&&k!==A0.n-1)continue;
+    let best=INF,bs=-1;for(let d=0;d<4;d++)if(dist[g*4+d]<best){best=dist[g*4+d];bs=g*4+d;}
+    if(bs<0||best>9)continue;
+    const path=[];let s=bs;while(s!==-2){path.push(s>>2);s=prev[s];}path.push(from);path.reverse();
+    if(new Set(path).size!==path.length)continue;cand.push({to:g,turns:best,path});}
+  if(!cand.length)return null;
+  cand.sort((a,b)=>b.turns-a.turns||b.path.length-a.path.length||a.to-b.to);
+  return cand[0];
+}
+// 1枚の盤：区域の局所マス c ↔ 盤のマス g の対応、マスに入れてよい数字（重なる区域のうち小さいほうの大きさまで）
+function prepWorld(w){
+  w.N=w.cols*w.rows;w.cellAreas=[];for(let g=0;g<w.N;g++)w.cellAreas.push([]);
+  w.areas.forEach((A,a)=>{const G=geo(A);A.NC=G.NC;A.g=new Int32Array(G.NC);
+    for(let c=0;c<G.NC;c++){const g=(A.oy+G.ROW[c])*w.cols+A.ox+G.COL[c];A.g[c]=g;w.cellAreas[g].push(a);}});
+  w.gmax=new Uint8Array(w.N);
+  for(let g=0;g<w.N;g++){let m=0;for(const a of w.cellAreas[g]){const k=w.areas[a].n;if(!m||k<m)m=k;}w.gmax[g]=m;}
+  w.areas.forEach(A=>{A.shList=[];A.dom=new Uint16Array(A.NC);
+    for(let c=0;c<A.NC;c++){const g=A.g[c];if(w.cellAreas[g].length>1)A.shList.push(c);A.dom[c]=(1<<w.gmax[g])-1;}});
+  w.bossAt=new Map();(w.bosses||[]).forEach((b,k)=>{b.g=w.areas[b.host].g[b.cell];w.bossAt.set(b.g,k);});
+  return w;
+}
+const localOf=(w,a,g)=>{const A=w.areas[a];return ((g/w.cols|0)-A.oy)*A.n+(g%w.cols)-A.ox;};
+
+function makeSim(world){
+  const A=world.areas,n=A.length,N=world.N,BS=world.bosses;const cache=A.map(()=>new Map());
+  function run(grant,block){
+    const known=new Uint8Array(N);for(let g=0;g<N;g++)if(world.ggiven[g])known[g]=world.gsol[g];
+    const lit=new Uint8Array(n);lit[world.start]=1;const done=new Uint8Array(BS.length);let T=0,changed=true;
+    while(changed){changed=false;
+      for(let a=0;a<n;a++){if(!lit[a])continue;const R=A[a];const k=T&R.typeMask;
+        const lock=(R.boss>=0&&!done[R.boss])?R.bossCell:-1;
+        const loc=new Uint8Array(R.NC);for(let c=0;c<R.NC;c++)loc[c]=known[R.g[c]];
+        let key=k+'|'+lock+'|';for(const c of R.shList)key+=loc[c]?'1':'0';
+        let s=cache[a].get(key);if(!s){s=solveRoom(R,k,world.level,loc,false,lock);cache[a].set(key,s);}
+        for(let c=0;c<R.NC;c++)if(s[c]&&c!==lock&&!known[R.g[c]]){known[R.g[c]]=s[c];changed=true;}
+        if(R.toolCell>=0&&known[R.g[R.toolCell]]&&!(T>>R.tool&1)&&(!grant||grant(R.tool))){T|=1<<R.tool;changed=true;}
+      }
+      // ボス：その区域が灯っていて、ボスの盤の印がすべて読めれば挑める。越えると数字が入り、奥の区域が開く
+      for(let k=0;k<BS.length;k++){const b=BS[k];if(done[k]||k===block||!lit[b.host]||(b.typeMask&~T))continue;
+        if(b.root===-1&&lit.some(x=>!x))continue;  // 最後のボスは、ほかの区域がすべて灯ってから
+        if(b.reward>=0&&grant&&!(T>>b.reward&1)&&!grant(b.reward))continue;
+        done[k]=1;known[b.g]=world.gsol[b.g];if(b.reward>=0)T|=1<<b.reward;if(b.root>=0)lit[b.root]=1;changed=true;}
+      // 灯っている区域との重なりに数字が入ると、隣の区域に灯りがともる（ボスの先の区域はボスを越えるまで暗い）
+      for(let b=0;b<n;b++){if(lit[b])continue;const B=A[b];if(B.gate>=0&&!done[B.gate])continue;
+        for(const c of B.shList){const g=B.g[c];if(known[g]&&world.cellAreas[g].some(x=>x!==b&&lit[x])){lit[b]=1;changed=true;break;}}}
+    }
+    let cells=0,complete=true;
+    for(let a=0;a<n;a++)if(!lit[a])complete=false;
+    for(let k=0;k<BS.length;k++)if(!done[k])complete=false;
+    for(let g=0;g<N;g++){if(!world.cellAreas[g].length)continue;if(known[g]&&world.cellAreas[g].some(x=>lit[x]))cells++;else complete=false;}
+    return {complete,cells,T,lit,known,done};
+  }
+  return {run,invalidate:g=>{for(const a of world.cellAreas[g])cache[a].clear();},invalidateArea:a=>cache[a].clear()};
+}
+
+// 道具を1つずつ渡したとき、各段階で何マス進むか（配分の確認用）
+function analyze(world){
+  const sim=makeSim(world);const stages=[];let allowed=0;
+  for(let guard=0;guard<12;guard++){
+    const pending=[];
+    const r=sim.run(t=>{if(allowed>>t&1)return true;if(!pending.includes(t))pending.push(t);return false;});
+    stages.push({tools:allowed,cells:r.cells,lit:[...r.lit].reduce((a,b)=>a+b,0),next:pending.slice()});
+    if(!pending.length)break;
+    for(const t of pending)allowed|=1<<t;
+  }
+  return stages;
+}
+
+// 戻り解きの区域ごとに、その手引き（A.back）を受け取った直後に、前から灯っていたその区域で新たに埋まるマスの数
+function backCounts(world,sim){
+  sim=sim||makeSim(world);const n=world.areas.length,cnt=new Int32Array(n);let allowed=0;
+  for(let guard=0;guard<12;guard++){const pending=[];
+    const r=sim.run(t=>{if(allowed>>t&1)return true;if(!pending.includes(t))pending.push(t);return false;});
+    if(!pending.length)break;for(const t of pending)allowed|=1<<t;
+    const want=[];for(let a=0;a<n;a++){const A=world.areas[a];if(A.back>=0&&pending.includes(A.back)){if(r.lit[a])want.push(a);else cnt[a]=-1;}}
+    if(!want.length)continue;
+    const q=sim.run(t=>allowed>>t&1);
+    for(const a of want){const A=world.areas[a];let k=0;for(let c=0;c<A.NC;c++){const g=A.g[c];if(c!==A.bossCell&&!r.known[g]&&q.known[g])k++;}cnt[a]=k;}}
+  return cnt;
+}
+// ボスを越える前に、ボスのマスの数字が推理で決まってしまうボスの数（強めの解き方で確かめる）
+function bossLeaks(world,sim,only){
+  sim=sim||makeSim(world);let k0=0;
+  world.bosses.forEach((b,k)=>{if(only&&!only.has(b.host))return;if(bossLeak(world,sim,k))k0++;});
+  return k0;
+}
+function bossLeak(world,sim,k){const b=world.bosses[k],r=sim.run(null,k);if(!r.lit[b.host])return false;const A=world.areas[b.host];
+  const loc=new Uint8Array(A.NC);for(let c=0;c<A.NC;c++)loc[c]=r.known[A.g[c]];
+  return !!solveRoom(A,r.T&A.typeMask,2,loc,false,-1)[b.cell];}
+const backNeed=A=>Math.max(4,Math.round(11*A.NC/81));
+// 重なりで「小さい区域の数字しか入らない」マスが、大きい区域の行・列・ブロックに入りきるか
+function domOK(pos,sz,shp,m,chk){
+  const K=(x,y)=>(y+500)*2000+x+500;const cm=new Map();
+  for(let a=0;a<m;a++){const [x,y]=pos[a],n=sz[a];for(let r=0;r<n;r++)for(let c=0;c<n;c++){const k=K(x+c,y+r);const v=cm.get(k);if(v===undefined||n<v)cm.set(k,n);}}
+  for(const a of chk){const [x,y]=pos[a],n=sz[a];if(n===4)continue;const G=geoS(n,shp[a]);
+    for(const U of G.UN){const vs=U.map(c=>cm.get(K(x+G.COL[c],y+G.ROW[c])));
+      for(const k of [4,6,7])if(k<n&&vs.filter(v=>v<=k).length>k)return false;}}
+  return true;
+}
+// 近くの区域をまとめて、本当に数字が埋まるか試す（重なりの組み合わせで解が無くなる配置を避ける）
+function testFill(rng,pos,sz,shp,m,list){
+  const K=(x,y)=>(y+500)*2000+x+500;const cm=new Map();
+  for(let a=0;a<m;a++){const [x,y]=pos[a],n=sz[a];for(let r=0;r<n;r++)for(let c=0;c<n;c++){const k=K(x+c,y+r);const v=cm.get(k);if(v===undefined||n<v)cm.set(k,n);}}
+  const id=new Map(),keys=[];const PS=[];
+  const get=k=>{let v=id.get(k);if(v===undefined){v=keys.length;id.set(k,v);keys.push(k);PS.push(new Set());}return v;};
+  for(const a of list){const [x,y]=pos[a],G=geoS(sz[a],shp[a]);
+    const ids=[];for(let c=0;c<G.NC;c++)ids.push(get(K(x+G.COL[c],y+G.ROW[c])));
+    for(let c=0;c<G.NC;c++)for(const q of G.PE[c])PS[ids[c]].add(ids[q]);}
+  try{fillGrid(rng,keys.length,PS.map(s=>[...s]),keys.map(k=>(1<<cm.get(k))-1),null,6000);return true;}catch(e){return false;}
+}
+// 子の区域を親の辺に、ずらして重ねる（重なりは幅2〜3の帯。ブロックの切れ目とは揃えない）
+function placeChild(rng,pos,sz,p,i){
+  const P=pos[p],np=sz[p],nc=sz[i];
+  for(let t=0;t<80;t++){
+    const side=rng()*4|0,th=Math.min(nc,np)>=6&&rng()<0.45?3:2;
+    const along=P[side<2?0:1]-nc+2+Math.floor(rng()*(np+nc-3));
+    let x,y;
+    if(side===0){y=P[1]-nc+th;x=along;}else if(side===1){y=P[1]+np-th;x=along;}
+    else if(side===2){x=P[0]-nc+th;y=along;}else{x=P[0]+np-th;y=along;}
+    const w=Math.min(P[0]+np,x+nc)-Math.max(P[0],x),h=Math.min(P[1]+np,y+nc)-Math.max(P[1],y);
+    if(w<2||h<2||Math.min(w,h)>3||w*h<4||w*h>18)continue;
+    let good=true;
+    for(let q=0;q<i;q++){if(q===p)continue;const Q=pos[q],nq=sz[q];
+      if(x<Q[0]+nq+1&&Q[0]<x+nc+1&&y<Q[1]+nq+1&&Q[1]<y+nc+1){good=false;break;}}
+    if(!good)continue;
+    const xs=pos.map(v=>v[0]).concat(x),ys=pos.map(v=>v[1]).concat(y),xe=pos.map((v,j)=>v[0]+sz[j]).concat(x+nc),ye=pos.map((v,j)=>v[1]+sz[j]).concat(y+nc);
+    if(Math.max(...xe)-Math.min(...xs)>MAXC||Math.max(...ye)-Math.min(...ys)>MAXR)continue;
+    return [x,y];
+  }
+  return null;
+}
+// ボスの盤：9×9・その盤だけの決まり ex・★のマスの答えが本盤のボスのマスの数字
+function genBoss(rng,ex,types,theme,ansVal,level){
+  const R={n:9,bh:3,bw:3,ex,NC:81};const G=geo(R);
+  const ans=rng()*81|0;const fixed=new Uint8Array(81);fixed[ans]=ansVal;
+  R.sol=fillGrid(rng,81,G.PE,new Uint16Array(81).fill(511),fixed);
+  R.clues=genClues(R.sol,G,types,rng,true,null,theme);
+  const setMask=()=>{let m=0;for(const cl of R.clues)m|=1<<cl.t;R.typeMask=m;};setMask();
+  R.given=new Uint8Array(81).fill(1);R.given[ans]=0;
+  const full=()=>{const v=solveRoom(R,R.typeMask,level,null,false);for(let c=0;c<81;c++)if(!v[c])return false;return true;};
+  for(const c of shuffle([...Array(81).keys()],rng)){if(c===ans)continue;R.given[c]=0;if(!full())R.given[c]=1;}
+  for(const cl of shuffle(R.clues.slice(),rng)){const i=R.clues.indexOf(cl);R.clues.splice(i,1);if(!full())R.clues.splice(i,0,cl);}
+  setMask();
+  const bf=[24,14,0][level];let cnt=0;for(let c=0;c<81;c++)cnt+=R.given[c];
+  const bare=()=>{const v=solveRoom(R,0,level,null,false);for(let c=0;c<81;c++)if(!v[c])return false;return true;};
+  for(const c of shuffle([...Array(81).keys()],rng)){if(cnt>=bf)break;if(R.given[c]||c===ans)continue;
+    R.given[c]=1;if(bare())R.given[c]=0;else cnt++;}
+  R.ans=ans;return R;
+}
+
+function* generateWorld(seed,size,level){
+  const rng=mulberry32(seed),P=PLAN[size],C=P.ch.length;
+  const chOf=[],roots=[],hosts=[];let n=0;
+  P.cnt.forEach((k,c)=>{roots.push(n);for(let j=0;j<k;j++)chOf.push(c);n+=k;hosts.push(n-1);});
+  // --- 区域の大きさ：入口は6×6、ボスのいる区域は9×9、ほかは9×9・6×6・4×4 ---
+  const sz=[],shp=[];
+  let n7=0;
+  for(let i=0;i<n;i++){let s;if(i===0)s=6;else if(hosts.includes(i))s=9;else{const r=rng();s=r<0.36?9:r<0.6?7:r<0.88?6:4;}
+    if(s===7&&++n7>Math.ceil(n/4))s=6;if(i===n-2&&!n7&&!hosts.includes(i)){s=7;n7++;}
+    sz.push(s);shp.push(shapeOf(s,rng));}
+  // --- 配置：章の最初の区域は、前の章のボスがいる区域につなぐ ---
+  let pos,par,laid=false;
+  for(let attempt=0;attempt<30&&!laid;attempt++){pos=[[0,0]];par=[-1];laid=true;
+    for(let i=1;i<n&&laid;i++){const c=chOf[i];let ok=false;
+      for(let t=0;t<40&&!ok;t++){
+        if(t===20&&sz[i]===4){sz[i]=6;shp[i]=shapeOf(6,rng);}
+        let p;if(roots[c]===i)p=hosts[c-1];else{const cs=[];for(let q=roots[c];q<i;q++)if(!(sz[q]===4&&sz[i]>=7))cs.push(q);
+          if(!cs.length)continue;p=rng()<0.6&&cs.includes(i-1)?i-1:cs[rng()*cs.length|0];}
+        if(t%4===0)yield 0.01+0.06*i/n;  // 配置は時間がかかることがあるので、こまめに画面へ返す
+        const xy=placeChild(rng,pos,sz,p,i);if(!xy)continue;pos.push(xy);par.push(p);
+        const near=[p,i];if(par[p]>=0)near.push(par[p]);for(let q=1;q<i;q++)if(par[q]===p)near.push(q);
+        if(domOK(pos,sz,shp,i+1,[p,i])&&testFill(rng,pos,sz,shp,i+1,near))ok=true;else{pos.pop();par.pop();}
+      }
+      if(!ok)laid=false;
+    }
+  }
+  if(!laid)throw new Error('layout');
+  const mx=Math.min(...pos.map(v=>v[0])),my=Math.min(...pos.map(v=>v[1]));
+  const cols=Math.max(...pos.map((v,j)=>v[0]+sz[j]))-mx,rows=Math.max(...pos.map((v,j)=>v[1]+sz[j]))-my;
+  const areas=pos.map((v,i)=>({ox:v[0]-mx,oy:v[1]-my,n:sz[i],bh:shp[i].bh,bw:shp[i].bw,reg:shp[i].reg,parent:par[i],chapter:chOf[i],sol:null,clues:[],toolCell:-1,tool:-1,
+    name:'',intro:'',typeMask:0,theme:-1,gate:-1,boss:-1,bossCell:-1}));
+  for(let c=1;c<C;c++)areas[roots[c]].gate=c-1;
+  const world=prepWorld({seed,size,level,cols,rows,start:0,areas,toolTypes:[],bosses:[]});
+  const N=world.N;world.gsol=new Uint8Array(N);world.ggiven=new Uint8Array(N);
+  // --- 名前と紹介文 ---
+  for(let c=0;c<C;c++){const ch=STORY.ch[P.ch[c]];
+    const pool=c===0?[ch.areas[0]].concat(shuffle(ch.areas.slice(1),rng)):shuffle(ch.areas.slice(),rng);let j=0;
+    for(let i=roots[c];i<=hosts[c];i++){const t=i===n-1?STORY.lamp:i===hosts[c]?ch.host:pool[j++];areas[i].name=t[0];areas[i].intro=t[1];}}
+  // --- 解：重なりで他の区域の行・列・ブロックにもかかるマスは、そちらの決まりも守らせる ---
+  const GP=[];for(let g=0;g<N;g++)GP.push(new Set());
+  areas.forEach(A=>{const G=geo(A);for(let c=0;c<A.NC;c++)for(const p of G.PE[c])GP[A.g[c]].add(A.g[p]);});
+  { // 盤全体を一度に埋める（区域ごとに埋めると、重なりの先で行き詰まりやすい）
+    const cells=[],idx=new Int32Array(N).fill(-1);for(let g=0;g<N;g++)if(world.cellAreas[g].length){idx[g]=cells.length;cells.push(g);}
+    const PEw=cells.map(g=>[...GP[g]].map(q=>idx[q])),dw=cells.map(g=>(1<<world.gmax[g])-1);
+    let sol=null;for(let t=0;t<6&&!sol;t++){try{sol=fillGrid(rng,cells.length,PEw,dw,null,5000);}catch(e){if(t===5)throw e;}}cells.forEach((g,i)=>world.gsol[g]=sol[i]);
+    for(const A of areas){A.sol=new Uint8Array(A.NC);for(let c=0;c<A.NC;c++)A.sol[c]=world.gsol[A.g[c]];}
+    yield 0.08;}
+  // --- 手引きの順番：章ごとに「前のボスの報酬 → その章のきらめくマス」 ---
+  const seq=[];
+  for(let c=0;c<C;c++){if(c>0)seq.push({kind:'reward',boss:c-1,pos:roots[c]-0.5});if(P.cells[c])seq.push({kind:'cell',area:roots[c],pos:roots[c]});}
+  const types=shuffle(NEWT.slice(),rng).concat(shuffle([0,1,2,3,4,5],rng)).slice(0,seq.length);shuffle(types,rng);seq.forEach((s,j)=>s.t=types[j]);world.toolTypes=types;
+  // --- ボス：章の最後の区域にいる。章の途中のボスは、次の章へ続く重なりの上にいる ---
+  for(let c=0;c<C;c++){const key=P.boss[c],h=hosts[c],H=areas[h];let cell;
+    if(c<C-1){const ov=H.shList.filter(x=>world.cellAreas[H.g[x]].includes(roots[c+1]));cell=ov[rng()*ov.length|0];}
+    else{const own=[];for(let x=0;x<H.NC;x++)if(!H.shList.includes(x))own.push(x);cell=own[rng()*own.length|0];}
+    H.boss=c;H.bossCell=cell;
+    world.bosses.push({key,host:h,cell,g:H.g[cell],root:c<C-1?roots[c+1]:-1,ex:STORY.boss[key].ex,reward:c<C-1?seq.find(s=>s.kind==='reward'&&s.boss===c).t:-1,chap:c,pos:roots[c]});}
+  // 章の終わり以外の9×9の区域にもボスを置く。越えると数字が入るだけで、先は開かない（root=-2）
+  {const pool=shuffle(STORY.side.slice(),rng);
+    for(let i=1;i<n&&pool.length;i++){const H=areas[i];if(H.n!==9||H.boss>=0||H.reg)continue;
+      const own=[];for(let x=0;x<H.NC;x++)if(!H.shList.includes(x))own.push(x);if(!own.length)continue;
+      const key=pool.shift(),cell=own[rng()*own.length|0];H.boss=world.bosses.length;H.bossCell=cell;
+      world.bosses.push({key,host:i,cell,g:H.g[cell],root:-2,ex:STORY.boss[key].ex,reward:-1,chap:chOf[i],pos:i});}}
+  prepWorld(world);
+  // --- 戻り解き：手引きごとに、それより前に灯る区域を1〜2つ選び、その手引きの印を多めに置く ---
+  const backOf=new Array(n).fill(-1);
+  for(const s of seq){const cs=[];for(let i=1;i<n;i++)if(i<s.pos&&backOf[i]<0&&areas[i].n>=6)cs.push(i);
+    const pick=shuffle(cs,rng).slice(0,2);
+    for(const i of pick)backOf[i]=s.t;}
+  world.backOf=backOf;
+  // 見通し窓は区域の外側のマスに書くので、そのマスがほかの区域でない端だけに置く
+  const edgeOf=A=>{const st=new Set(),n=A.n;for(let side=0;side<4;side++)for(let i=0;i<n;i++){
+    const x=A.ox+(side<2?i:side===2?-1:n),y=A.oy+(side===0?-1:side===1?n:i);
+    const q=y*cols+x;if(x<0||y<0||x>=cols||y>=rows||(!world.cellAreas[q].length&&!skyUsed.has(q)))st.add(side*n+i);}return st;};
+  const skyUsed=new Set();  // 同じ外側のマスに、2つの区域の窓が重ならないように
+  const skyMark=A=>{for(const cl of A.clues)if(cl.t===T_SKY){const n=A.n,i=cl.idx;skyUsed.add((A.oy+(cl.side===0?-1:cl.side===1?n:i))*cols+A.ox+(cl.side<2?i:cl.side===2?-1:n));}};
+  // --- 区域の印：主役（直前に手に入る手引き）＋ほかの手に入っている印＋まだ先の印（戻って解く） ---
+  for(let i=0;i<n;i++){const A=areas[i];A.back=backOf[i];
+    const earlier=seq.filter(s=>s.pos<i).map(s=>s.t),later=seq.filter(s=>s.pos>=i).map(s=>s.t);
+    const ts=[];if(earlier.length){A.theme=earlier[earlier.length-1];ts.push(A.theme);
+      if(earlier.length>1&&rng()<0.5){const o=earlier[rng()*(earlier.length-1)|0];if(!ts.includes(o))ts.push(o);}}
+    if(A.back<0&&later.length&&rng()<0.4){const o=later[Math.min(later.length-1,rng()*2|0)];if(!ts.includes(o))ts.push(o);}
+    const ban=new Set(A.shList);if(A.bossCell>=0)ban.add(A.bossCell);
+    if(A.back>=0&&!ts.includes(A.back)){
+      // 戻り解きの一角：重なりの少ない隅の四角。ここには後の手引きの印だけを置く
+      const k=A.n>=9?5:4;let best=null,bs=1e9;
+      for(let y=0;y+k<=A.n;y++)for(let x=0;x+k<=A.n;x++){let sc=0;for(let r=0;r<k;r++)for(let c=0;c<k;c++)if(ban.has((y+r)*A.n+x+c))sc++;
+        sc+=rng()*0.5;if(sc<bs){bs=sc;best=[x,y];}}
+      const reg=new Set();for(let r=0;r<k;r++)for(let c=0;c<k;c++)reg.add((best[1]+r)*A.n+best[0]+c);
+      const out=new Set(ban);for(let c=0;c<A.NC;c++)if(!reg.has(c))out.add(c);
+      const inB=new Set([...ban,...reg]);
+      const ed=edgeOf(A),edB=new Set([...ed].filter(e=>edgeCells(A.n,e/A.n|0,e%A.n).some(c=>reg.has(c))));
+      A.clues=genClues(A.sol,geo(A),ts,rng,false,inB,A.theme,-1,ed).concat(genClues(A.sol,geo(A),[A.back],rng,true,out,-1,-1,edB));
+      A.backReg=[...reg].filter(c=>!ban.has(c));
+    }else{if(A.back>=0)A.back=-1;
+    A.clues=genClues(A.sol,geo(A),ts,rng,false,ban,A.theme,-1,edgeOf(A));}
+    skyMark(A);
+    const s=seq.find(s=>s.kind==='cell'&&s.area===i);
+    if(s){const own=[];for(let c=0;c<A.NC;c++)if(!ban.has(c))own.push(c);A.toolCell=own[rng()*own.length|0];A.tool=s.t;}
+  }
+  const setMask=A=>{let m=0;for(const cl of A.clues)m|=1<<cl.t;A.typeMask=m;};
+  areas.forEach(setMask);
+  // --- ボスの盤：それまでに手に入る手引きの印を使う ---
+  world.bosses.forEach(b=>{
+    const avail=seq.filter(s=>s.kind==='reward'?s.boss<b.chap:s.pos<=b.pos).map(s=>s.t);
+    const theme=avail.length?avail[avail.length-1]:-1;const bt=theme>=0?[theme]:[];
+    for(const t of shuffle(avail.slice(0,-1),rng))if(bt.length<3)bt.push(t);
+    b.bt=bt;b.theme=theme;Object.assign(b,genBoss(rng,b.ex,bt,theme,world.gsol[b.g],level));
+  });
+  yield 0.15;
+  // 最初はボスのマス以外すべて数字あり
+  for(let g=0;g<N;g++)if(world.cellAreas[g].length&&!world.bossAt.has(g))world.ggiven[g]=1;
+  // --- 穴あけ：全体が論理だけで踏破できる範囲で数字を消す（重なりと手引きのマスを先に） ---
+  const sim=makeSim(world);
+  const first=[],bk=[],near=[],rest=[];const nearSet=new Set();
+  for(const A of areas)if(A.toolCell>=0)for(const p of geo(A).PE[A.toolCell])nearSet.add(A.g[p]);
+  const bossNear=new Set();for(const A of areas)if(A.bossCell>=0)for(const p of geo(A).PE[A.bossCell])bossNear.add(A.g[p]);
+  const toolG=new Set(areas.filter(A=>A.toolCell>=0).map(A=>A.g[A.toolCell]));
+  for(let g=0;g<N;g++){if(!world.ggiven[g])continue;const as=world.cellAreas[g];
+    if(as.length>1||toolG.has(g)||bossNear.has(g))first.push(g);else if(areas[as[0]].back>=0)bk.push(g);else if(nearSet.has(g))near.push(g);else rest.push(g);}
+  const list=shuffle(first,rng).concat(shuffle(bk,rng),shuffle(near,rng),shuffle(rest,rng));
+  if(!sim.run().complete)throw new Error('start');
+  for(let i=0;i<list.length;i++){
+    const g=list[i];world.ggiven[g]=0;sim.invalidate(g);
+    if(!sim.run().complete){world.ggiven[g]=1;sim.invalidate(g);}
+    if(i%40===0)yield 0.2+0.55*i/list.length;
+  }
+  const backOK=()=>{const bc=backCounts(world);const okT=new Set();for(let a=0;a<n;a++)if(areas[a].back>=0&&bc[a]>=backNeed(areas[a]))okT.add(areas[a].back);
+    for(let a=0;a<n;a++)if(areas[a].back>=0&&!okT.has(areas[a].back))return false;return true;};
+  // --- 使われていない印を消す（主役の印は残す） ---
+  areas.forEach((A,a)=>{
+    for(const cl of shuffle(A.clues.slice(),rng)){
+      if(cl.t===A.theme)continue;
+      const i=A.clues.indexOf(cl);
+      A.clues.splice(i,1);sim.invalidateArea(a);
+      if(!sim.run().complete||(cl.t===A.back&&backCounts(world,sim)[a]<backNeed(A))){A.clues.splice(i,0,cl);sim.invalidateArea(a);}
+    }
+    setMask(A);
+  });
+  yield 0.8;
+  // --- 数字を足し戻す：手引きの効き方が変わらない数字だけ。重なりのマスには足さない ---
+  const floor0=[30,24,0][level];
+  if(floor0){
+    const sig=()=>analyze(world).map(s=>s.next.join(',')).join('|');const base=sig();
+    // 戻り解きの区域は、灯った時点で埋まらないマスを backNeed より減らさない
+    const bc0=backCounts(world);
+    const bsim=makeSim(world);const backLost=g=>{bsim.invalidate(g);const bc=backCounts(world,bsim);for(let a=0;a<n;a++)if(areas[a].back>=0&&bc[a]<Math.min(bc0[a],backNeed(areas[a])))return true;return false;};
+    // 重なりの数字がすべて分かっていても、主役の印を読まないと解き切れないこと
+    const plainOK=A=>{if(A.theme<0)return false;const v=new Uint8Array(A.NC);const sh=new Set(A.shList);
+      for(let c=0;c<A.NC;c++)if(world.ggiven[A.g[c]]||sh.has(c))v[c]=A.sol[c];
+      const r=solveRoom(A,A.typeMask&~(1<<A.theme),level,v,false,A.bossCell);for(let c=0;c<A.NC;c++)if(!r[c]&&c!==A.bossCell)return false;return true;};
+    for(let a=0;a<n;a++){const A=areas[a];const floor=Math.round(floor0*A.NC/81);
+      // この区域に足す数字で漏れうるのは、この区域と、重なりでつながる区域のボス
+      const near=new Set([a]);for(const c of A.shList)for(const x of world.cellAreas[A.g[c]])near.add(x);
+      const bl1=bossLeaks(world,bsim,near);
+      const sh=new Set(A.shList);let cnt=0;for(let c=0;c<A.NC;c++)if(world.ggiven[A.g[c]])cnt++;
+      for(const c of shuffle([...Array(A.NC).keys()],rng)){
+        if(cnt>=floor)break;const g=A.g[c];if(world.ggiven[g]||sh.has(c)||c===A.toolCell||c===A.bossCell)continue;
+        world.ggiven[g]=1;
+        if(plainOK(A)||sig()!==base||backLost(g)||bossLeaks(world,bsim,near)>bl1){world.ggiven[g]=0;bsim.invalidate(g);}else cnt++;
+      }
+      yield 0.85+0.15*a/n;
+    }
+  }
+  if(!makeSim(world).run().complete)throw new Error('generation failed');
+  // それでも先に分かってしまうボス（区域のほかが全部埋まってしまう）は、区域の中の最初から数字のあるマスへ移す。
+  // その数字が要るマスは、ボスを越えるまで埋まらなくなる（印の無いマスから選ぶ）
+  world.bosses.forEach((b,k)=>{if(!bossLeak(world,makeSim(world),k))return;const H=areas[b.host],old=b.cell;
+    const onClue=new Set();for(const cl of H.clues){if(cl.t===T_SKY)continue;for(const x of [cl.a,cl.b,cl.c].concat(cl.cells||[]))if(x!==undefined)onClue.add(x);}
+    const cs=[];for(let c=0;c<H.NC;c++)if(!H.shList.includes(c)&&world.ggiven[H.g[c]]&&c!==H.toolCell&&c!==old&&!onClue.has(c))cs.push(c);
+    for(const c of shuffle(cs,rng).slice(0,25)){b.cell=H.bossCell=c;world.ggiven[H.g[c]]=0;prepWorld(world);const sm=makeSim(world);
+      if(sm.run().complete&&!bossLeak(world,sm,k)){Object.assign(b,genBoss(rng,b.ex,b.bt,b.theme,world.gsol[b.g],level));return;}
+      world.ggiven[H.g[c]]=1;}
+    b.cell=H.bossCell=old;prepWorld(world);});
+  world.backOK=backOK();world.leaks=bossLeaks(world);
+  world.evac=computeEvac(world);if(!world.evac||world.evac.turns<2)throw new Error('evac');
+  return world;
+}
+// 何通りか作って、進み方の配分が良いものを選ぶ
+function scoreWorld(world){
+  const st=analyze(world);let min=1e9,prev=0;for(const s of st){min=Math.min(min,s.cells-prev);prev=s.cells;}
+  const aspect=Math.max(world.cols/world.rows,world.rows/world.cols);
+  let sizes=new Set(world.areas.map(A=>A.n)).size;
+  return min+12*st.length+6*sizes-10*Math.max(0,aspect-1.8);
+}
+function* generateBest(seed,size,level,tries){
+  let best=null,bestScore=-1e9;
+  // 作り損ね（配置や解の行き詰まり）は数えずに、作れたものが tries 個になるまで試す
+  const T0=tries;
+  for(let i=0,ok=0;ok<tries&&i<T0*8;i++){
+    const it=generateWorld(seed*16+i,size,level);let r;
+    try{while(!(r=it.next()).done)yield Math.min(0.99,(ok+r.value)/tries);}catch(e){continue;}
+    ok++;const sc=scoreWorld(r.value)+(r.value.backOK?1000:0)-3000*r.value.leaks;if(sc>bestScore){bestScore=sc;best=r.value;}
+    if(ok>=tries&&(!best.backOK||best.leaks)&&tries<T0*2)tries++;  // 戻り解きが揃った盤が1つも無ければ、少しだけ追加で試す
+  }
+  if(!best)throw new Error('generation failed');
+  return best;
+}
+if(typeof module!=='undefined')module.exports={bossLeaks,backCounts,generateWorld,generateBest,analyze,solveRoom,makeSim,prepWorld,SIZES,geo,PLAN};
+</script>
+
+<script>
+// ===================== 画面 =====================
+const $=id=>document.getElementById(id);
+const TOOLS=[
+ {name:'白い珠',rule:'白い珠をはさむ2マスは、差がちょうど1。',say:'手引きの頁にはこうある。「白い珠は、火を隣へ移すときの目印。火は一段ずつしか移らない。だから珠をはさんだ二つは、ひとつ違いの数で燃える」'},
+ {name:'黒い珠',rule:'黒い珠をはさむ2マスは、片方がもう片方のちょうど2倍。',say:'手引きの頁にはこうある。「黒い珠のところでは、芯を二重にしてある。片方の灯りは、もう片方のちょうど倍の明るさになる」'},
+ {name:'くちばし',rule:'くちばしの先が向いているマスのほうが小さい。',say:'手引きの頁にはこうある。「くちばしは、風の吹いていく先を指す。指された先の灯りは、いつも小さく揺れている」'},
+ {name:'丸と四角',rule:'丸のマスは奇数、四角のマスは偶数。',say:'手引きの頁にはこうある。「丸い皿には奇数の芯、四角い皿には偶数の芯。皿を取り違えると、その晩は数が合わない」'},
+ {name:'のぼり道',rule:'丸い根元から先へ向かって、数字はだんだん大きくなる。',say:'手引きの頁にはこうある。「のぼり道は、油が根元から先へ流れていく溝。先へ行くほど灯りは大きくなる」'},
+ {name:'かこい',rule:'点線で囲んだマスの合計が、左上の小さな数。囲いの中に同じ数字は入らない。',say:'手引きの頁にはこうある。「点線の囲いは、ひと晩ぶんの油の割り当て。足すと隅の数になる。同じ囲いで同じ芯は使わない」'},
+ {name:'しるべ矢',rule:'丸から伸びる矢の上の数字を足すと、丸の中の数字になる。矢の上でも、行・列・ブロックの決まりは変わらない（同じ数字が並ぶこともある）。',say:'手引きの頁にはこうある。「しるべ矢は、油を丸い壺へ集める管。管を通った油をすべて足すと、壺の量になる」'},
+ {name:'へだて糸',rule:'緑の糸の上で隣り合う2マスは、5以上ちがう。',say:'手引きの頁にはこうある。「緑の糸は、火と火のあいだの仕切り。糸でつないだ隣どうしは、5つ以上離しておかないと燃え移る」'},
+ {name:'天秤棒',rule:'棒のまん中のマス（ひし形）から同じだけ離れた2マスを足すと、まん中の数字になる。',say:'手引きの頁にはこうある。「天秤棒の両端に下げた荷は、足すとちょうど真ん中の重りと釣り合う。外側の荷どうしも、内側の荷どうしも」'},
+ {name:'四つ星',rule:'4マスの角に置いた丸の中の数字は、まわりの4マスのどこかに必ず入る（どこに入るかは書いていない）。',say:'手引きの頁にはこうある。「四つ角の星は、まわりの4つの灯りに入る数の書き留め。どの灯りに入るかまでは、先代も書かなかった」'},
+ {name:'見通し窓',rule:'区域の外に書いた数は、そこからその列（行）を見通したとき、見える数字の個数。数字を塔の高さと考え、手前に高い塔があると、うしろの低い塔は隠れる。',say:'手引きの頁にはこうある。「見通し窓には、そこから見える灯りの数が彫ってある。手前に高い灯りがあれば、うしろの低い灯りは陰に入って見えない」'}
+];
+const ICON=[
+ '<circle cx="12" cy="12" r="6" fill="#fff" stroke="#15121c" stroke-width="1.5"/>',
+ '<circle cx="12" cy="12" r="6" fill="#0c0a11" stroke="#fff" stroke-width="1.5"/>',
+ '<polyline points="16,5 7,12 16,19" fill="none" stroke="#7fd6ff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>',
+ '<circle cx="8" cy="12" r="5" fill="#857da0"/><rect x="14" y="7" width="9" height="10" fill="#857da0"/>',
+ '<path d="M6 17 L18 7" stroke="#a79dc6" stroke-width="4" stroke-linecap="round"/><circle cx="6" cy="17" r="5" fill="#a79dc6"/>',
+ '<rect x="4" y="5" width="16" height="14" fill="none" stroke="#ffd27a" stroke-width="1.6" stroke-dasharray="3 2"/>',
+ '<circle cx="7" cy="17" r="4.5" fill="none" stroke="#ff9e6b" stroke-width="2"/><path d="M10 14L19 5M19 5h-6M19 5v6" fill="none" stroke="#ff9e6b" stroke-width="2" stroke-linecap="round"/>',
+ '<path d="M3 18L10 8L15 15L21 6" fill="none" stroke="#5fd18a" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/>',
+ '<path d="M3 12H21" stroke="#c49bff" stroke-width="3.5" stroke-linecap="round"/><path d="M12 8L15 12L12 16L9 12Z" fill="#c49bff"/>',
+ '<circle cx="12" cy="12" r="8" fill="#f2ecff" stroke="#15121c" stroke-width="1.5"/><text x="12" y="15" text-anchor="middle" font-size="8" font-weight="700" fill="#15121c">36</text>',
+ '<rect x="10" y="13" width="3.5" height="7" fill="#a8e6ff"/><rect x="14.5" y="9" width="3.5" height="11" fill="#a8e6ff"/><rect x="19" y="4" width="3.5" height="16" fill="#a8e6ff"/><path d="M2 9L7 12.5L2 16Z" fill="#a8e6ff"/>'
+];
+const icon=t=>`<svg viewBox="0 0 24 24">${ICON[t]}</svg>`;
+const BOSSICON='<svg viewBox="0 0 24 24"><path d="M12 3L20 12L12 21L4 12Z" fill="#ffc76a" stroke="#5a3d12" stroke-width="1.5"/></svg>';
+// MW/MS＝本盤とその進み具合。W/S＝いま見ている盤（ボスの盤に入ると入れ替わる）
+let MW=null,MS=null,W=null,S=null,BV=-1,memoMode=false,toastTimer=0,lastTick=0,CELL=40,zoomOut=false;
+const BI=k=>STORY.boss[MW.bosses[k].key];
+const bossDone=k=>!!(MS.bdone>>k&1);
+// ボスの盤で使う印のうち、まだ手引きの無いもの
+const bossMissing=k=>{const b=MW.bosses[k];return MW.toolTypes.filter(t=>(b.typeMask>>t&1)&&!(MS.tools>>t&1));};
+// 最後のボスは、暗い区域がなくなるまで挑めない
+const finalRest=k=>MW.bosses[k].root===-1&&MS.lit.some(x=>!x)?-1:0;
+// 本盤でまだ数字の入っていないマス
+function restCount(){let r=0;for(let g=0;g<MW.N;g++)if(MW.cellAreas[g].length&&!MW.ggiven[g]&&!MS.filled[g])r++;return r;}
+// 大灯をともし、回廊をすべて埋めたら、光の道へ
+function tryFinish(){if(MS.ev||MS.won)return;const k=MW.bosses.findIndex(b=>b.root===-1);if(k<0||!bossDone(k)||restCount())return;
+  if(MW.evac){MS.ev={path:[MW.bosses[k].g]};render();save();enqueue(showEvacIntro);}else{MS.won=true;save();enqueue(showEnding);}}
+const bossReady=k=>!bossMissing(k).length&&finalRest(k)===0;
+// 手引き t がどこで手に入るか
+const toolPlace=t=>{const A=MW.areas.find(A=>A.tool===t);if(A)return `「${A.name}」のきらめくマスにある`;
+  const k=MW.bosses.findIndex(b=>b.reward===t);if(k>=0)return `「${BI(k).name}」を越えると手に入る`;return '';};
+const exRule=ex=>EXR.filter(r=>ex&r.f).map(r=>r.rule).join('');
+
+// 一手戻る・進む（盤面の数字とメモだけ。灯り・手引き・ミス数は戻さない）
+let hist=[],redo=[];
+const snap=()=>({filled:S.filled.slice(),memo:S.memo.slice(),sel:S.sel});
+function record(){hist.push(snap());if(hist.length>200)hist.shift();redo.length=0;}
+function stepHistory(from,to){
+  const e=from.pop();if(!e)return;if(hintView)closeHint();to.push(snap());
+  S.filled.set(e.filled);S.memo.set(e.memo);S.sel=e.sel;S.hint=-1;render();save();
+}
+
+function serialize(){const w=MW;
+  const ww={evac:w.evac,seed:w.seed,size:w.size,level:w.level,cols:w.cols,rows:w.rows,start:w.start,toolTypes:w.toolTypes,gsol:[...w.gsol],ggiven:[...w.ggiven],
+    areas:w.areas.map(A=>({ox:A.ox,oy:A.oy,n:A.n,bh:A.bh,bw:A.bw,reg:A.reg,parent:A.parent,chapter:A.chapter,sol:[...A.sol],clues:A.clues,toolCell:A.toolCell,tool:A.tool,
+      name:A.name,intro:A.intro,typeMask:A.typeMask,theme:A.theme,gate:A.gate,boss:A.boss,bossCell:A.bossCell})),
+    bosses:w.bosses.map(b=>({key:b.key,host:b.host,cell:b.cell,root:b.root,reward:b.reward,ex:b.ex,sol:[...b.sol],clues:b.clues,given:[...b.given],ans:b.ans,typeMask:b.typeMask}))};
+  const s={...MS,filled:[...MS.filled],memo:[...MS.memo],bs:MS.bs.map(x=>x?{filled:[...x.filled],memo:[...x.memo]}:null),hint:-1,hintMarks:[]};
+  return JSON.stringify({ver:4,at:Date.now(),w:ww,s});
+}
+// 保存：端末内(localStorage)に加え、Claude側の保存(db・本人だけが読める場所)にも置く。端末内は消えることがあるため
+const SAVE_KEY='tousuu-kairou-v4',CLOUD_DOC='save4';
+let cloudDoc=null,cloudRaw=null,cloudTimer=0,cloudBusy=false,cloudPending=null;
+const atOf=raw=>{try{const o=JSON.parse(raw);return o.ver===4?(o.at||0):-1;}catch(e){return -1;}};
+function save(){if(!MW)return;const raw=serialize();try{localStorage.setItem(SAVE_KEY,raw);}catch(e){}
+  cloudRaw=raw;cloudPending=raw;clearTimeout(cloudTimer);cloudTimer=setTimeout(flushCloud,1500);}
+async function flushCloud(){
+  if(!cloudDoc||cloudBusy||!cloudPending)return;const raw=cloudPending;cloudPending=null;cloudBusy=true;
+  try{await cloudDoc.set({raw,at:Date.now()});}catch(e){cloudPending=cloudPending||raw;}
+  cloudBusy=false;if(cloudPending){clearTimeout(cloudTimer);cloudTimer=setTimeout(flushCloud,3000);}
+}
+document.addEventListener('visibilitychange',()=>{if(document.hidden)flushCloud();});
+(async()=>{try{
+  if(!window.claude||!claude.use)return;
+  const [db,user]=await Promise.all([claude.use('db'),claude.use('user')]);if(!db||!user)return;
+  const id=await user.id();if(!id)return;
+  const doc=db.collection('data/users/'+id).doc(CLOUD_DOC);
+  const sn=await Promise.race([doc.get(),new Promise((_,j)=>setTimeout(()=>j('timeout'),10000))]);
+  const remote=sn.exists?String(sn.data().raw||''):'';
+  let local='';try{local=localStorage.getItem(SAVE_KEY)||'';}catch(e){}
+  cloudDoc=doc;
+  if(remote&&atOf(remote)>=0&&atOf(remote)>=atOf(cloudRaw||local)){if(!MW)cloudRaw=remote;}
+  else if(cloudRaw||local){cloudPending=cloudRaw||local;flushCloud();}
+  if($('overlay').classList.contains('show')&&$('dialog').innerHTML.includes('data-a="new"')&&!MW)showTitle();
+}catch(e){}})();
+function pickRaw(){let local='';try{local=localStorage.getItem(SAVE_KEY)||'';}catch(e){}
+  if(atOf(local)<0)local='';
+  if(cloudRaw&&atOf(cloudRaw)>=0&&(!local||atOf(cloudRaw)>atOf(local)))return cloudRaw;return local;}
+let loadError='';
+const U8=a=>Uint8Array.from(a),U16=a=>Uint16Array.from(a);
+function load(){
+  try{const raw=pickRaw();if(!raw)return false;const o=JSON.parse(raw);
+    const w=o.w;w.gsol=U8(w.gsol);w.ggiven=U8(w.ggiven);w.areas.forEach(A=>A.sol=U8(A.sol));
+    w.bosses.forEach(b=>{b.sol=U8(b.sol);b.given=U8(b.given);b.n=9;b.bh=3;b.bw=3;b.NC=81;});prepWorld(w);if(!w.evac)w.evac=computeEvac(w);
+    o.s.filled=U8(o.s.filled);o.s.memo=U16(o.s.memo);o.s.bs=(o.s.bs||[]).map(x=>x?{filled:U8(x.filled),memo:U16(x.memo)}:null);
+    MW=W=w;MS=S=o.s;BV=-1;S.hint=-1;S.hintMarks=[];return true;}catch(e){loadError=String(e&&e.message||e);return false;}
+}
+function hasSave(){return !!pickRaw();}
+
+const valAt=g=>W.ggiven[g]?W.gsol[g]:S.filled[g];
+const gx=g=>g%W.cols,gy=g=>g/W.cols|0;
+const inMap=g=>g>=0&&g<W.N&&W.cellAreas[g].length>0;
+const litCell=g=>W.cellAreas[g].some(a=>S.lit[a]);
+const areaVals=a=>{const A=W.areas[a],v=new Uint8Array(A.NC);for(let c=0;c<A.NC;c++)v[c]=valAt(A.g[c]);return v;};
+function areaCount(a){const A=W.areas[a];let k=0;for(let c=0;c<A.NC;c++)if(valAt(A.g[c]))k++;return k;}
+function totalPct(){let k=0,t=0;for(let g=0;g<MW.N;g++)if(MW.cellAreas[g].length){t++;if(MW.ggiven[g]||MS.filled[g])k++;}return Math.floor(100*k/t);}
+// 盤のマス g と、同じ数字を置けないマス（g を含むすべての区域で）
+function peersG(g){const s=new Set();for(const a of W.cellAreas[g]){const A=W.areas[a];const c=localOf(W,a,g);for(const p of geo(A).PE[c])s.add(A.g[p]);}return s;}
+function areaOfCell(g){const as=W.cellAreas[g].filter(a=>S.lit[a]);if(!as.length)return -1;return as.includes(S.cur)?S.cur:as[0];}
+const gateOK=b=>{const B=MW.areas[b];return B.gate<0||bossDone(B.gate);};
+const bossLock=a=>{const A=W.areas[a];return (BV<0&&A.boss>=0&&!bossDone(A.boss))?A.bossCell:-1;};
+
+function newState(){
+  MS=S={filled:new Uint8Array(W.N),memo:new Uint16Array(W.N),lit:W.areas.map((_,i)=>i===W.start?1:0),log:[],tools:0,misses:0,hints:0,time:0,
+    cur:W.start,sel:-1,hint:-1,hintMarks:[],won:false,bdone:0,bs:[]};
+  S.pre=openGiven();
+}
+// 最初から数字が入っている重なり・手引きは、その区域に灯りがともった時点で効いている（本盤だけ）
+function openGiven(){const got=[];let ch=true;while(ch){ch=false;
+  MW.areas.forEach((A,b)=>{if(MS.lit[b]||!gateOK(b))return;for(const c of A.shList){const g=A.g[c];
+    if((MW.ggiven[g]||MS.filled[g])&&MW.cellAreas[g].some(x=>x!==b&&MS.lit[x])){MS.lit[b]=1;got.push(b);ch=true;break;}}});
+  MW.areas.forEach((A,a)=>{if(MS.lit[a]&&A.toolCell>=0&&MW.ggiven[A.g[A.toolCell]]&&!(MS.tools>>A.tool&1)){MS.tools|=1<<A.tool;ch=true;}});}
+  return got;}
+// ---------- 描画 ----------
+let M=30; // 盤のまわりの余白（盤の座標で）。外側に見通し窓がある盤では広げる
+const setM=()=>{M=W.areas.some(A=>A.clues.some(cl=>cl.t===T_SKY))?64:30;};
+function render(){drawHeader();drawTools();drawBoard();drawPad();}
+function drawHeader(){
+  if(BV>=0){const b=MW.bosses[BV];
+    $('roomName').textContent=BI(BV).name+'　ⓘ';
+    $('progress').textContent=`★の数字を本盤へ　${areaCount(0)}/81　ミス ${MS.misses}`;
+    $('mini').innerHTML='';$('mini').hidden=true;$('zoomBtn').textContent='本盤へ';return;}
+  $('mini').hidden=false;
+  const A=W.areas[S.cur];
+  $('roomName').textContent=A.name+'　ⓘ';
+  if(MS.ev&&!MS.won)$('progress').textContent=`光の道　曲がれるのはあと${MW.evac.turns-evTurns(MS.ev.path)}回`;else $('progress').textContent=`この区域 ${areaCount(S.cur)}/${A.NC}　全体 ${totalPct()}%　ミス ${S.misses}`;
+  const u=Math.min(64/W.cols,40/W.rows);let h=`<svg width="${W.cols*u+2}" height="${W.rows*u+2}" viewBox="-1 -1 ${W.cols*u+2} ${W.rows*u+2}">`;
+  W.areas.forEach((R,a)=>{if(!S.lit[a])return;const k=areaCount(a);
+    h+=`<rect x="${R.ox*u}" y="${R.oy*u}" width="${R.n*u}" height="${R.n*u}" fill="${k===R.NC?'#ffc76a':`rgba(255,199,106,${0.12+0.45*k/R.NC})`}" stroke="${a===S.cur?'#fff':'#3b3450'}" stroke-width="${a===S.cur?1.4:.6}"/>`;});
+  $('mini').innerHTML=h+'</svg>';
+  $('zoomBtn').textContent=zoomOut?'もどる':'全体';
+}
+function drawTools(){
+  $('tools').innerHTML=MW.toolTypes.map(t=>(MS.tools>>t&1)?`<div class="chip on">${icon(t)}${TOOLS[t].name}</div>`:`<div class="chip">？</div>`).join('');
+}
+// いびつな区切りは、隣り合う形どうしが同じ色にならないよう2〜4色で塗り分ける
+const TINT=new WeakMap();
+function regTint(A){if(TINT.has(A))return TINT.get(A);const G=geo(A),n=A.n,col=new Array(n).fill(-1),adj=[...Array(n)].map(()=>new Set());
+  for(let c=0;c<A.NC;c++){if(G.COL[c]<n-1&&G.BOX[c]!==G.BOX[c+1]){adj[G.BOX[c]].add(G.BOX[c+1]);adj[G.BOX[c+1]].add(G.BOX[c]);}
+    if(G.ROW[c]<n-1&&G.BOX[c]!==G.BOX[c+n]){adj[G.BOX[c]].add(G.BOX[c+n]);adj[G.BOX[c+n]].add(G.BOX[c]);}}
+  for(let r=0;r<n;r++){const used=new Set([...adj[r]].map(x=>col[x]));let k=0;while(used.has(k))k++;col[r]=k;}
+  const out=[];for(let c=0;c<A.NC;c++)out.push(col[G.BOX[c]]%4);TINT.set(A,out);return out;}
+function drawBoard(){
+  setM();const cols=W.cols,rows=W.rows,on=t=>S.tools>>t&1;
+  const svg=$('board');const vw=cols*100+2*M,vh=rows*100+2*M;
+  svg.setAttribute('viewBox',`${-M} ${-M} ${vw} ${vh}`);svg.setAttribute('width',Math.round(vw*CELL/100));svg.setAttribute('height',Math.round(vh*CELL/100));
+  const vis=W.areas.map((A,a)=>S.lit[a]||A.shList.some(c=>litCell(A.g[c])));
+  const sel=S.sel,selV=sel>=0?valAt(sel):0,peers=sel>=0?peersG(sel):null;
+  const marks=new Set(S.hint>=0?S.hintMarks||[]:[]);
+  const X=g=>gx(g)*100,Y=g=>gy(g)*100,cx=g=>gx(g)*100+50,cy=g=>gy(g)*100+50;
+  let h='';
+  // マスの地
+  for(let g=0;g<W.N;g++){const as=W.cellAreas[g];if(!as.length||!as.some(a=>vis[a]))continue;
+    if(!litCell(g)){h+=`<rect x="${X(g)}" y="${Y(g)}" width="100" height="100" fill="#110e18"/>`;continue;}
+    const shared=as.length>1;let f=shared?'#1b3c3e':'#241f31';
+    if(sel>=0){if(g===sel)f='#6b5420';else if(selV&&valAt(g)===selV)f='#4c3f70';else if(peers.has(g))f=shared?'#244b4e':'#2f2941';}
+    if(marks.has(g))f='#1d4a5e';
+    h+=`<rect x="${X(g)}" y="${Y(g)}" width="100" height="100" fill="${f}"/>`;}
+  const SEAL='#8f84b4';
+  // ボスの盤だけの決まり（窓・斜めの線）
+  W.areas.forEach((A,a)=>{if(!S.lit[a]||!A.ex)return;const x0=A.ox*100,y0=A.oy*100;
+    if(A.ex&EX_WIN)for(const [r0,c0] of [[1,1],[1,5],[5,1],[5,5]])h+=`<rect x="${x0+c0*100}" y="${y0+r0*100}" width="300" height="300" fill="rgba(255,179,92,.2)" stroke="rgba(255,179,92,.7)" stroke-width="5" stroke-dasharray="18 10"/>`;
+    if(A.ex&EX_DIAG)h+=`<path d="M${x0} ${y0}L${x0+900} ${y0+900}M${x0+900} ${y0}L${x0} ${y0+900}" stroke="rgba(255,179,92,.45)" stroke-width="6" stroke-dasharray="14 12"/>`;});
+  const litAreas=[];W.areas.forEach((A,a)=>{if(S.lit[a])litAreas.push(a);});
+  // マスの中の印
+  for(const a of litAreas){const A=W.areas[a];for(const cl of A.clues){
+    if(cl.t===T_PARITY){const g=A.g[cl.c],x=cx(g),y=cy(g);
+      if(!on(3))h+=`<rect x="${x-24}" y="${y-24}" width="48" height="48" transform="rotate(45 ${x} ${y})" fill="none" stroke="${SEAL}" stroke-width="3" stroke-dasharray="7 6" opacity=".45"/>`;
+      else if(cl.odd)h+=`<circle cx="${x}" cy="${y}" r="40" fill="#4b4463"/>`;
+      else h+=`<rect x="${x-38}" y="${y-38}" width="76" height="76" fill="#4b4463"/>`;}
+    else if(cl.t===T_THERMO){const gs=cl.cells.map(c=>A.g[c]);const pts=gs.map(g=>cx(g)+','+cy(g)).join(' ');
+      if(!on(4))h+=`<polyline points="${pts}" fill="none" stroke="${SEAL}" stroke-width="6" stroke-dasharray="3 13" stroke-linecap="round" opacity=".6"/>`;
+      else h+=`<polyline points="${pts}" fill="none" stroke="#5d557c" stroke-width="22" stroke-linecap="round" stroke-linejoin="round"/><circle cx="${cx(gs[0])}" cy="${cy(gs[0])}" r="33" fill="#5d557c"/>`;}
+    else if(cl.t===T_ARROW){const gs=[cl.c].concat(cl.cells).map(c=>A.g[c]);const pts=gs.map(g=>cx(g)+','+cy(g)).join(' ');const o=on(6);
+      const col=o?'#ff9e6b':SEAL,op=o?.9:.55,da=o?'':' stroke-dasharray="4 12"';const e=gs[gs.length-1],p=gs[gs.length-2];
+      const ang=Math.atan2(cy(e)-cy(p),cx(e)-cx(p));const ax=cx(e)+Math.cos(ang)*18,ay=cy(e)+Math.sin(ang)*18;
+      h+=`<circle cx="${cx(gs[0])}" cy="${cy(gs[0])}" r="40" fill="none" stroke="${col}" stroke-width="5" opacity="${op}"${da}/>`;
+      const sx=cx(gs[0])+Math.cos(Math.atan2(cy(gs[1])-cy(gs[0]),cx(gs[1])-cx(gs[0])))*40,sy=cy(gs[0])+Math.sin(Math.atan2(cy(gs[1])-cy(gs[0]),cx(gs[1])-cx(gs[0])))*40;
+      h+=`<polyline points="${sx},${sy} ${gs.slice(1).map(g=>cx(g)+','+cy(g)).join(' ')} ${ax},${ay}" fill="none" stroke="${col}" stroke-width="6" stroke-linejoin="round" opacity="${op}"${da}/>`;
+      if(o)h+=`<path d="M${ax+Math.cos(ang+2.5)*24} ${ay+Math.sin(ang+2.5)*24}L${ax} ${ay}L${ax+Math.cos(ang-2.5)*24} ${ay+Math.sin(ang-2.5)*24}" fill="none" stroke="${col}" stroke-width="6" stroke-linecap="round" opacity="${op}"/>`;}
+    else if(cl.t===T_FAR||cl.t===T_ZIP){const gs=cl.cells.map(c=>A.g[c]);const pts=gs.map(g=>cx(g)+','+cy(g)).join(' ');const o=on(cl.t);
+      const col=cl.t===T_FAR?'#5fd18a':'#c49bff';
+      if(!o)h+=`<polyline points="${pts}" fill="none" stroke="${SEAL}" stroke-width="6" stroke-dasharray="2 14" stroke-linecap="round" opacity=".6"/>`;
+      else{h+=`<polyline points="${pts}" fill="none" stroke="${col}" stroke-width="16" stroke-linecap="round" stroke-linejoin="round" opacity=".6"/>`;
+        if(cl.t===T_ZIP){const m=gs[(gs.length-1)>>1];h+=`<path d="M${cx(m)} ${cy(m)-30}L${cx(m)+22} ${cy(m)}L${cx(m)} ${cy(m)+30}L${cx(m)-22} ${cy(m)}Z" fill="none" stroke="${col}" stroke-width="5" opacity=".9"/>`;}}}
+  }}
+  // 本盤のボスのマス
+  if(BV<0)MW.bosses.forEach((b,k)=>{if(bossDone(k)||!litCell(b.g))return;const x=cx(b.g),y=cy(b.g),ok=bossReady(k);
+    h+=`<rect x="${X(b.g)+6}" y="${Y(b.g)+6}" width="88" height="88" rx="12" fill="#4a3210" stroke="#ffb35c" stroke-width="6"/>
+      <path d="M${x} ${y-30}L${x+26} ${y}L${x} ${y+30}L${x-26} ${y}Z" fill="${ok?'#ffc76a':'#8a6a3a'}"${ok?' class="pulse"':''}/>`;});
+  // ボスの盤の★
+  if(BV>=0){const g=W.ans;if(!valAt(g))h+=`<rect x="${X(g)+5}" y="${Y(g)+5}" width="90" height="90" fill="none" stroke="#ffb35c" stroke-width="5" stroke-dasharray="10 7"/>`;
+    h+=`<text x="${X(g)+18}" y="${Y(g)+30}" text-anchor="middle" font-size="26" fill="#ffb35c">★</text>`;}
+  // 罫線：区域ごとに引く（重なった所は両方の線が重なる）
+  let jig='';
+  for(const a of litAreas){const A=W.areas[a],G=geo(A);const x0=A.ox*100,y0=A.oy*100,n=A.n;let thin='',thick='';
+    for(let c=0;c<A.NC;c++){const x=x0+G.COL[c]*100,y=y0+G.ROW[c]*100;
+      if(G.COL[c]<n-1){const s=`M${x+100} ${y}V${y+100}`;if(G.BOX[c]!==G.BOX[c+1])thick+=s;else thin+=s;}
+      if(G.ROW[c]<n-1){const s=`M${x} ${y+100}H${x+100}`;if(G.BOX[c]!==G.BOX[c+n])thick+=s;else thin+=s;}}
+    h+=`<path d="${thin}" stroke="#4a4262" stroke-width="1.5" fill="none"/>${A.reg?'':`<path d="${thick}" stroke="${A.boss>=0||BV>=0?'#e0a35a':'#b3a8d2'}" stroke-width="5" stroke-linecap="square" fill="none"/>`}`;if(A.reg)jig+=thick;}
+  for(const a of litAreas){const A=W.areas[a];h+=`<rect x="${A.ox*100}" y="${A.oy*100}" width="${A.n*100}" height="${A.n*100}" fill="none" stroke="${A.boss>=0||BV>=0?'#ffb35c':'#ddd3f5'}" stroke-width="10"/>`;}
+  if(jig)h+=`<path d="${jig}" stroke="#15121c" stroke-width="16" stroke-linecap="square" fill="none"/><path d="${jig}" stroke="#ff8fc8" stroke-width="10" stroke-linecap="square" fill="none"/>`;
+  // まだ灯っていない区域：輪郭と「？」（ボスの先は錠）
+  W.areas.forEach((A,a)=>{if(S.lit[a]||!vis[a])return;const x0=A.ox*100,y0=A.oy*100,L=A.n*100;const locked=BV<0&&!gateOK(a);
+    h+=`<rect x="${x0+6}" y="${y0+6}" width="${L-12}" height="${L-12}" rx="14" fill="none" stroke="${locked?'#e0a35a':'#5a5078'}" stroke-width="5" stroke-dasharray="16 14" opacity=".8"/>`;
+    let sx=0,sy=0,k=0;for(let c=0;c<A.NC;c++)if(!litCell(A.g[c])){sx+=cx(A.g[c]);sy+=cy(A.g[c]);k++;}
+    if(k)h+=`<text x="${sx/k}" y="${sy/k+40}" text-anchor="middle" font-size="${A.n>4?120:80}" font-weight="700" fill="${locked?'#6a5030':'#3d3554'}">${locked?'◆':'？'}</text>`;});
+  // かこい
+  for(const a of litAreas){const A=W.areas[a];for(const cl of A.clues){if(cl.t!==T_CAGE)continue;
+    const gs=cl.cells.map(c=>A.g[c]);const has=g=>gs.includes(g);const o=on(5);
+    const st=o?'#ffd27a':SEAL,da=o?'9 7':'3 10',op=o?1:.6;let d='';
+    for(const g of gs){const x=X(g),y=Y(g);
+      const L=gx(g)>0&&has(g-1),R=gx(g)<cols-1&&has(g+1),U=has(g-cols),D=has(g+cols);
+      const x0=x+(L?-9:9),x1=x+100-(R?-9:9),y0=y+(U?-9:9),y1=y+100-(D?-9:9);
+      if(!U)d+=`M${x0} ${y+9}H${x1}`;if(!D)d+=`M${x0} ${y+91}H${x1}`;if(!L)d+=`M${x+9} ${y0}V${y1}`;if(!R)d+=`M${x+91} ${y0}V${y1}`;}
+    h+=`<path d="${d}" fill="none" stroke="${st}" stroke-width="2.5" stroke-dasharray="${da}" opacity="${op}"/>`;
+    if(o){const g=gs[0];h+=`<text x="${X(g)+13}" y="${Y(g)+31}" font-size="23" font-weight="700" fill="#ffd27a" stroke="#241f31" stroke-width="5" paint-order="stroke">${cl.sum}</text>`;}
+  }}
+  if(BV<0&&MS.ev&&MW.evac){const P=MS.ev.path,to=MW.evac.to;
+    h+=`<circle cx="${cx(to)}" cy="${cy(to)}" r="40" fill="none" stroke="#7fd6ff" stroke-width="7"${MS.won?'':' class="pulse"'}/><text x="${cx(to)}" y="${cy(to)-48}" text-anchor="middle" font-size="30" font-weight="800" fill="#7fd6ff" stroke="#15121c" stroke-width="7" paint-order="stroke">港の扉</text>`;
+    const pts=P.map(g=>cx(g)+','+cy(g)).join(' ');
+    h+=`<polyline points="${pts}" fill="none" stroke="rgba(255,236,170,.22)" stroke-width="40" stroke-linecap="round" stroke-linejoin="round"/><polyline points="${pts}" fill="none" stroke="#fff1b8" stroke-width="9" opacity=".85" stroke-linecap="round" stroke-linejoin="round"/>`;
+    const e=P[P.length-1];if(!MS.won)h+=`<circle cx="${cx(e)}" cy="${cy(e)}" r="20" fill="#fff1b8" class="pulse"/>`;}
+  // 数字とメモ
+  for(let g=0;g<W.N;g++){if(!W.cellAreas[g].length||!litCell(g))continue;const v=valAt(g),x=cx(g),y=cy(g);
+    if(v)h+=`<text x="${x}" y="${y+23}" text-anchor="middle" font-size="66" font-weight="${W.ggiven[g]?500:700}" fill="${W.ggiven[g]?'#e6dff2':'#ffc76a'}">${v}</text>`;
+    else{const m=S.memo[g];if(m)for(let d=1;d<=9;d++)if(m>>(d-1)&1)
+      h+=`<text x="${x-30+((d-1)%3)*30}" y="${y-19+((d-1)/3|0)*30}" text-anchor="middle" font-size="25" fill="#b7aed0">${d}</text>`;}
+  }
+  // 辺の上の印
+  for(const a of litAreas){const A=W.areas[a];for(const cl of A.clues){if(cl.t>2)continue;const ga=A.g[cl.a],gb=A.g[cl.b];
+    const mx=(cx(ga)+cx(gb))/2,my=(cy(ga)+cy(gb))/2;
+    if(!on(cl.t)){
+      if(cl.t===T_INEQ)h+=`<rect x="${mx-8}" y="${my-8}" width="16" height="16" transform="rotate(45 ${mx} ${my})" fill="#241f31" stroke="${SEAL}" stroke-width="2.5" opacity=".7"/>`;
+      else h+=`<circle cx="${mx}" cy="${my}" r="11" fill="#241f31" stroke="${SEAL}" stroke-width="2.5" stroke-dasharray="5 4" opacity=".8"/>`;
+    }else if(cl.t===T_WHITE)h+=`<circle cx="${mx}" cy="${my}" r="13" fill="#fff" stroke="#15121c" stroke-width="3"/>`;
+    else if(cl.t===T_BLACK)h+=`<circle cx="${mx}" cy="${my}" r="13" fill="#0c0a11" stroke="#fff" stroke-width="3"/>`;
+    else{const ang=Math.atan2(cy(ga)-cy(gb),cx(ga)-cx(gb))*180/Math.PI-180;
+      h+=`<g transform="rotate(${ang} ${mx} ${my})"><polyline points="${mx+10},${my-15} ${mx-10},${my} ${mx+10},${my+15}" fill="none" stroke="#241f31" stroke-width="11" stroke-linecap="round" stroke-linejoin="round"/><polyline points="${mx+10},${my-15} ${mx-10},${my} ${mx+10},${my+15}" fill="none" stroke="#7fd6ff" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/></g>`;}
+  }}
+  // 四つ星（4マスの角）
+  for(const a of litAreas){const A=W.areas[a];for(const cl of A.clues){if(cl.t!==T_QUAD)continue;const g=A.g[cl.c],x=X(g)+100,y=Y(g)+100;
+    if(!on(9))h+=`<circle cx="${x}" cy="${y}" r="22" fill="#241f31" stroke="${SEAL}" stroke-width="3" stroke-dasharray="5 4" opacity=".8"/>`;
+    else{const t=cl.digs.join('');const fs=[0,0,30,26,22][t.length];
+      h+=`<circle cx="${x}" cy="${y}" r="${[0,0,31,37,41][t.length]}" fill="#f2ecff" stroke="#15121c" stroke-width="4"/><text x="${x}" y="${y+fs*0.36}" text-anchor="middle" font-size="${fs}" font-weight="800" fill="#15121c" letter-spacing="${t.length>2?-1:0}">${t}</text>`;}}}
+  // 見通し窓（区域の外側）
+  for(const a of litAreas){const A=W.areas[a],x0=A.ox*100,y0=A.oy*100,L=A.n*100;for(const cl of A.clues){if(cl.t!==T_SKY)continue;
+    const mid=cl.idx*100+50,[x,y,rot]=cl.side===0?[x0+mid,y0-30,90]:cl.side===1?[x0+mid,y0+L+30,270]:cl.side===2?[x0-30,y0+mid,0]:[x0+L+30,y0+mid,180];
+    if(!on(10))h+=`<circle cx="${x}" cy="${y}" r="13" fill="#15121c" stroke="${SEAL}" stroke-width="3" stroke-dasharray="5 4" opacity=".8"/>`;
+    else h+=`<path transform="translate(${x} ${y}) rotate(${rot})" d="M-22 -23H8L24 0L8 23H-22Z" fill="#12303c" stroke="#a8e6ff" stroke-width="3" stroke-linejoin="round"/><text x="${x-(cl.side===2?3:cl.side===3?-3:0)}" y="${y+12-(cl.side===0?3:cl.side===1?-3:0)}" text-anchor="middle" font-size="34" font-weight="800" fill="#a8e6ff">${cl.num}</text>`;}}
+  // 手引きのきらめき
+  for(const a of litAreas){const A=W.areas[a];if(A.toolCell<0||on(A.tool))continue;const g=A.g[A.toolCell];const x=X(g)+80,y=Y(g)+22;
+    h+=`<path d="M${x} ${y-15}L${x+5} ${y-5}L${x+15} ${y}L${x+5} ${y+5}L${x} ${y+15}L${x-5} ${y+5}L${x-15} ${y}L${x-5} ${y-5}Z" fill="#ffc76a" class="pulse"/>`;}
+  // 全体表示では区域の名前
+  if(zoomOut)for(const a of litAreas){const A=W.areas[a];
+    h+=`<text x="${A.ox*100+A.n*50}" y="${A.oy*100+A.n*50+30}" text-anchor="middle" font-size="${A.n>4?100:70}" font-weight="800" fill="#fff" stroke="#15121c" stroke-width="20" paint-order="stroke" opacity=".85">${A.name}</text>`;}
+  if(sel>=0)h+=`<rect x="${X(sel)+3}" y="${Y(sel)+3}" width="94" height="94" fill="none" stroke="#ffc76a" stroke-width="6"/>`;
+  if(S.hint>=0)h+=`<rect x="${X(S.hint)+3}" y="${Y(S.hint)+3}" width="94" height="94" fill="none" stroke="#7fd6ff" stroke-width="7" class="pulse"/>`;
+  svg.innerHTML=h;
+}
+function drawPad(){
+  if(BV<0&&MS.ev&&!MS.won){$('pad').innerHTML=`<div class="padrow fnrow"><button class="fn" data-f="evback"${MS.ev.path.length>1?'':' disabled'}>ひとつ戻す</button><button class="fn" data-f="evreset"${MS.ev.path.length>1?'':' disabled'}>最初から</button><button class="fn" data-f="hint">ヒント</button></div><div class="padrow"><button class="fn" data-f="evrule" style="flex:1">光の道の決まり</button></div>`;return;}
+  const A=W.areas[S.cur],n=A.n,vals=areaVals(S.cur);const cnt=new Array(10).fill(0);for(let c=0;c<A.NC;c++)cnt[vals[c]]++;
+  const mx=S.sel>=0?W.gmax[S.sel]:n;
+  const b=d=>d>mx?`<button data-d="${d}" class="done" disabled>${d}</button>`:`<button data-d="${d}" class="${cnt[d]>=n?'done':''}">${d}<small>${Math.max(0,n-cnt[d])}</small></button>`;
+  $('pad').innerHTML=`<div class="padrow fnrow"><button class="fn${memoMode?' on':''}" data-f="memo">メモ</button><button class="fn" data-f="cands">候補を書く</button><button class="fn" data-f="hint">ヒント</button><button class="fn ur" data-f="undo" aria-label="一手戻る"${hist.length?'':' disabled'}>↶</button><button class="fn ur" data-f="redo" aria-label="一手進む"${redo.length?'':' disabled'}>↷</button></div>`
+    +`<div class="padrow digrow">${[1,2,3,4,5].map(b).join('')}</div><div class="padrow digrow">${[6,7,8,9].map(b).join('')}<button class="fn" data-f="erase">メモ消し</button></div>`;
+}
+function toast(msg,ms){const t=$('toast');t.textContent=msg;t.classList.add('show');clearTimeout(toastTimer);toastTimer=setTimeout(()=>t.classList.remove('show'),ms||2600);}
+// ダイアログは順番待ちできる（手引き→区域の紹介→結末 など）
+let dq=[];
+function dialog(html){$('dialog').innerHTML=html;$('overlay').classList.add('show');$('dialog').scrollTop=0;}
+function closeDialog(){if(dq.length){dq.shift()();return;}$('overlay').classList.remove('show');}
+function enqueue(f){if($('overlay').classList.contains('show'))dq.push(f);else f();}
+
+// ---------- 表示位置 ----------
+const wrap=()=>$('boardWrap');
+function normalCell(){setM();return Math.max(28,Math.floor(wrap().clientWidth/(BV>=0?9+2*M/100:9.6)));}
+function overviewCell(){setM();const w=wrap();return Math.min((w.clientWidth-8)/(W.cols+2*M/100),(w.clientHeight-8)/(W.rows+2*M/100));}
+function centerOn(g,smooth){const w=wrap();const x=(gx(g)*100+50+M)*CELL/100,y=(gy(g)*100+50+M)*CELL/100;
+  w.scrollTo({left:x-w.clientWidth/2,top:y-w.clientHeight/2,behavior:smooth?'smooth':'auto'});}
+const areaCenter=a=>{const A=W.areas[a],h=A.n>>1;return A.g[h*A.n+h];};
+function setZoom(out,focus){zoomOut=out;CELL=out?overviewCell():normalCell();render();if(!out&&focus>=0)centerOn(focus);}
+function isVisible(g){const w=wrap();const x=(gx(g)*100+M)*CELL/100,y=(gy(g)*100+M)*CELL/100;
+  return x>=w.scrollLeft-CELL*0.2&&x+CELL<=w.scrollLeft+w.clientWidth+CELL*0.2&&y>=w.scrollTop-CELL*0.2&&y+CELL<=w.scrollTop+w.clientHeight+CELL*0.2;}
+let scrollRaf=0;
+function onScroll(){if(scrollRaf||!W||zoomOut||BV>=0)return;scrollRaf=requestAnimationFrame(()=>{scrollRaf=0;
+  if(S.sel>=0&&isVisible(S.sel))return;
+  const w=wrap();const px=(w.scrollLeft+w.clientWidth/2)/CELL*100-M,py=(w.scrollTop+w.clientHeight/2)/CELL*100-M;
+  let best=-1,bd=1e18;W.areas.forEach((A,a)=>{if(!S.lit[a])return;const d=(A.ox*100+A.n*50-px)**2+(A.oy*100+A.n*50-py)**2;if(d<bd){bd=d;best=a;}});
+  if(best>=0&&best!==S.cur){S.cur=best;drawHeader();drawPad();}});}
+
+// ---------- 区域の紹介（マスを選んだ区域の名前を押すと読み返せる） ----------
+function areaRules(a){const A=MW.areas[a],out=[];
+  out.push(A.reg?`<b>${A.n}×${A.n}の区域。</b>各行・各列と、太線で区切った形（${A.n}マスずつ）に、1〜${A.n}が1つずつ入る。形はブロックとちがって、いびつ。`:`<b>${A.n}×${A.n}の区域。</b>各行・各列・太枠のブロック（縦${A.bh}×横${A.bw}）に、1〜${A.n}が1つずつ入る。`);
+  const nb=new Set();for(const c of A.shList)for(const x of MW.cellAreas[A.g[c]])if(x!==a)nb.add(x);
+  const small=[...nb].map(x=>MW.areas[x].n).filter(k=>k<A.n);
+  let ov='水色のマスは隣の区域との重なり。両方の区域の決まりに従う。';
+  if(small.length){const k=Math.min(...small);ov+=`${k}×${k}の区域と重なるマスには、1〜${k}しか入らない。`;}
+  if(nb.size)out.push(ov);
+  if(A.toolCell>=0&&!(MS.tools>>A.tool&1))out.push('この区域には、きらめくマスがある。埋めると手引きが手に入る。');
+  if(A.boss>=0&&!bossDone(A.boss)){const B=BI(A.boss);out.push(`この区域には「${B.name}」がある。金色のマスを押すと挑める。`+(MW.bosses[A.boss].root>=0?'越えるまで、その先の区域は暗いまま。':''));}
+  return `<div class="rule">${A.boss>=0?BOSSICON:'<svg viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" fill="none" stroke="#b3a8d2" stroke-width="2"/></svg>'}<div>${out.map(x=>`<p style="margin:0 0 4px">${x}</p>`).join('')}</div></div>`;}
+function logPush(key){if(!MS.log.includes(key)){MS.log.push(key);save();}}
+function showArea(a){logPush('a'+a);const A=MW.areas[a];
+  dialog(`<h2>${A.name}</h2><p class="notecap" style="text-align:left">${STORY.ch[PLAN[MW.size].ch[A.chapter]].label}</p><p class="note">${A.intro}</p>${areaRules(a)}<div class="row"><button class="pri" data-a="close">つづける</button></div>`);}
+
+// ---------- ボス：本盤のボスのマスから、別の1枚の盤に入る ----------
+function exPreview(ex){let h='<svg viewBox="-4 -4 98 98" style="display:block;width:96px;height:96px;margin:6px 0">';
+  if(ex&EX_WIN)for(const [r,c] of [[1,1],[1,5],[5,1],[5,5]])h+=`<rect x="${c*10}" y="${r*10}" width="30" height="30" fill="rgba(255,179,92,.25)" stroke="rgba(255,179,92,.8)" stroke-width="1" stroke-dasharray="3 2"/>`;
+  for(let i=0;i<=9;i++){const w=i%3?0.4:1.2;h+=`<path d="M${i*10} 0V90M0 ${i*10}H90" stroke="#b3a8d2" stroke-width="${w}" opacity=".7"/>`;}
+  if(ex&EX_DIAG)h+='<path d="M0 0L90 90M90 0L0 90" stroke="rgba(255,179,92,.9)" stroke-width="2" stroke-dasharray="4 3"/>';
+  return h+'</svg>';}
+function bossRuleBox(k){const b=MW.bosses[k],B=BI(k);
+  const used=MW.toolTypes.filter(t=>b.typeMask>>t&1);
+  return `<div class="rule">${BOSSICON}<div><b>この盤だけの決まり：${B.rname}</b>${exRule(b.ex)}${exPreview(b.ex)}<br>ふつうの決まりどおり、各行・各列・ブロックにも1〜9が1つずつ入る。${used.length?`<br>使う印：${used.map(t=>TOOLS[t].name).join('・')}`:''}</div></div>`;}
+function showBossIntro(k,inside){const b=MW.bosses[k],B=BI(k),miss=bossMissing(k);
+  const cap=`<h2>${B.name}</h2><p class="notecap" style="text-align:left">「${MW.areas[b.host].name}」</p>`;
+  if(inside){logPush('bi'+k);
+    dialog(`${cap}<p class="note">${B.intro}</p>${bossRuleBox(k)}<p>解き終えると、<b>★のマスの数字</b>を持って本盤に戻り、ボスのマスに入る。途中で本盤へ戻っても、続きから再開できる。</p><div class="row"><button class="pri" data-a="close">はじめる</button></div>`);return;}
+  let tail;
+  if(finalRest(k))tail=`<p>まだ暗い区域がある。すべての区域に灯りがともると、ここから別の盤へ進める。</p><div class="row"><button class="pri" data-a="close">もどる</button></div>`;
+  else if(miss.length)tail=`<p>まだ読めない印がある：${miss.map(t=>`「${TOOLS[t].name}」（手引きは${toolPlace(t)}）`).join('、')}。手引きがそろうと、ここから別の盤へ進める。</p><div class="row"><button class="pri" data-a="close">もどる</button></div>`;
+  else tail=`<p>ここから別の9×9の盤へ進む。</p><div class="row"><button data-a="close">あとで</button><button class="pri" data-a="boss" data-k="${k}">進む</button></div>`;
+  dialog(`${cap}<p class="note">${B.pre}</p>${tail}`);}
+function bossWorld(k){const b=MW.bosses[k];
+  const A={ox:0,oy:0,n:9,bh:3,bw:3,ex:b.ex,sol:b.sol,clues:b.clues,typeMask:b.typeMask,toolCell:-1,tool:-1,name:BI(k).name,theme:-1,gate:-1,boss:-1,bossCell:-1};
+  return prepWorld({cols:9,rows:9,start:0,level:MW.level,areas:[A],bosses:[],toolTypes:MW.toolTypes,gsol:b.sol,ggiven:b.given,ans:b.ans});}
+function enterBoss(k){
+  const bs=MS.bs[k]||(MS.bs[k]={filled:new Uint8Array(81),memo:new Uint16Array(81)});
+  const o={filled:bs.filled,memo:bs.memo,lit:[1],cur:0,sel:-1,hint:-1,hintMarks:[]};
+  for(const p of ['misses','hints','time','tools','won'])Object.defineProperty(o,p,{get:()=>MS[p],set:v=>{MS[p]=v;}});
+  if(hintView)closeHint();W=bossWorld(k);S=o;BV=k;hist=[];redo=[];memoMode=false;save();
+  setZoom(false,40);
+  if(!MS.log.includes('bi'+k))showBossIntro(k,true);
+}
+function exitBoss(){if(BV<0)return;const k=BV;if(hintView)closeHint();W=MW;S=MS;BV=-1;hist=[];redo=[];S.sel=-1;setZoom(false,MW.bosses[k].g);}
+let bossRet=null;
+function bossComplete(k){const b=MW.bosses[k],B=BI(k);
+  MS.bdone|=1<<k;MS.filled[b.g]=MW.gsol[b.g];
+  const newly=[];if(b.root>=0&&!MS.lit[b.root]){MS.lit[b.root]=1;newly.push(b.root);}
+  let got=-1;if(b.reward>=0&&!(MS.tools>>b.reward&1)){MS.tools|=1<<b.reward;got=b.reward;}
+  for(const x of openGiven())newly.push(x);
+  logPush('bo'+k);save();render();
+  const fin=b.root===-1;bossRet={k,newly,fin};
+  dialog(`<h2>${B.name}を越えた</h2><p class="note">${B.out}</p>${got>=0?toolBody(got):''}
+    ${B.open?`<p><b>${B.open}</b></p>`:''}<p>★の数字 <b>${MW.gsol[b.g]}</b> を持って、本盤の「${MW.areas[b.host].name}」に戻ります。</p>
+    <div class="row"><button class="pri" data-a="bossret">本盤にもどる</button></div>`);
+}
+function bossReturn(){const r=bossRet;bossRet=null;$('overlay').classList.remove('show');exitBoss();if(!r)return;
+  if(r.fin){tryFinish();if(!MS.ev&&!MS.won)toast(`大灯のマスに ${MW.gsol[MW.bosses[r.k].g]} が入った。残りのマスを灯そう`,3600);return;}
+  toast(`「${MW.areas[MW.bosses[r.k].host].name}」のボスのマスに ${MW.gsol[MW.bosses[r.k].g]} が入った`,3600);
+  for(const b of r.newly)enqueue(()=>{showArea(b);});
+  if(r.newly.length)setTimeout(()=>{if(BV<0)centerOn(areaCenter(r.newly[0]),true);},300);
+}
+
+// ---------- 操作 ----------
+function selectCell(g){if(hintView)return;
+  if(BV<0&&W.bossAt.has(g)&&!bossDone(W.bossAt.get(g))){S.sel=g;const a=areaOfCell(g);if(a>=0)S.cur=a;render();showBossIntro(W.bossAt.get(g));return;}
+  S.sel=(S.sel===g)?-1:g;if(S.sel>=0){const a=areaOfCell(g);if(a>=0&&a!==S.cur){S.cur=a;drawHeader();}}drawBoard();drawPad();}
+function inputDigit(d){
+  const g=S.sel;
+  if(g<0){toast('先にマスを選んでください');return;}
+  if(BV<0&&W.bossAt.has(g)&&!bossDone(W.bossAt.get(g))){showBossIntro(W.bossAt.get(g));return;}
+  if(valAt(g))return;
+  if(d>W.gmax[g]){toast(`このマスには1〜${W.gmax[g]}しか入らない`);return;}
+  if(memoMode){record();S.memo[g]^=1<<(d-1);drawBoard();drawPad();save();return;}
+  if(W.gsol[g]!==d){S.misses++;if(navigator.vibrate)navigator.vibrate(60);
+    const b=$('board');b.classList.remove('shake');void b.getBoundingClientRect();b.classList.add('shake');
+    toast('その数字は入らない');drawHeader();save();return;}
+  record();S.filled[g]=d;S.memo[g]=0;if(S.hint===g)S.hint=-1;
+  for(const p of peersG(g))S.memo[p]&=~(1<<(d-1));
+  if(BV>=0){render();save();if(areaCount(0)===81)bossComplete(BV);return;}
+  const msgs=[],newly=[];let gotTool=-1;
+  for(const b of W.cellAreas[g])if(!S.lit[b]){if(gateOK(b)){S.lit[b]=1;newly.push(b);msgs.push(`「${W.areas[b].name}」に灯りがともった`);}}
+  for(const a of W.cellAreas[g]){const A=W.areas[a];if(A.toolCell>=0&&A.g[A.toolCell]===g&&!(S.tools>>A.tool&1)){S.tools|=1<<A.tool;gotTool=A.tool;}}
+  for(const b of openGiven())newly.push(b);
+  for(const a of W.cellAreas[g])if(areaCount(a)===W.areas[a].NC)msgs.push(`「${W.areas[a].name}」をすべて灯した`);
+  render();save();
+  if(msgs.length)toast(msgs.join('／'),3600);
+  if(gotTool>=0)enqueue(()=>showTool(gotTool));
+  for(const b of newly)enqueue(()=>showArea(b));
+  tryFinish();
+}
+// 手引き t の印がある、もう灯っている区域（戻って解き直す先）とボス
+function backTo(t){const out=MW.areas.map((A,a)=>a).filter(a=>MS.lit[a]&&areaCount2(a)<MW.areas[a].NC&&MW.areas[a].clues.some(cl=>cl.t===t)).map(a=>`「${MW.areas[a].name}」`);
+  MW.bosses.forEach((b,k)=>{if(!bossDone(k)&&MS.lit[b.host]&&(b.typeMask>>t&1))out.push(`「${BI(k).name}」`);});return out;}
+function areaCount2(a){const A=MW.areas[a];let k=0;for(let c=0;c<A.NC;c++){const g=A.g[c];if(MW.ggiven[g]||MS.filled[g])k++;}return k;}
+function toolBody(t){const back=backTo(t);
+  return `<p class="note">${TOOLS[t].say}</p><div class="rule">${icon(t)}<div><b>「${TOOLS[t].name}」が読めるようになった</b>${TOOLS[t].rule}</div></div>
+  <p>${back.length?`${back.join('')}の${TOOLS[t].name}が、いまから手がかりになります。戻って解き直してみてください。`:'回廊じゅうの同じ印が、いまから手がかりになります。'}</p>`;}
+function showTool(t){
+  dialog(`<h2>手引きを見つけた</h2>${toolBody(t)}<div class="row"><button class="pri" data-a="close">つづける</button></div>`);
+}
+function fmtTime(s){s=Math.floor(s);const h=s/3600|0,m=(s%3600)/60|0;return (h?h+'時間':'')+m+'分'+(s%60)+'秒';}
+function showEnding(){
+  dialog(`<h2>夜明け</h2><p class="note">${MW.evac?STORY.evac.done:''}</p><p class="note">${STORY.ending}</p>
+  <p>かかった時間　${fmtTime(MS.time)}<br>回廊の灯り　${totalPct()}%<br>ミス　${MS.misses}回<br>ヒント　${MS.hints}回</p>
+  <div class="row"><button data-a="close">回廊を眺める</button><button class="pri" data-a="new">新しい回廊へ</button></div>`);
+}
+// ---------- 最後の光の道 ----------
+function evTurns(P){let t=0;for(let i=2;i<P.length;i++){const a=P[i-1]-P[i-2],b=P[i]-P[i-1];if(a!==b)t++;}return t;}
+function evRuleBox(){const K=MW.evac.turns;
+  return `<div class="rule"><svg viewBox="0 0 24 24"><polyline points="4,20 4,8 18,8" fill="none" stroke="#fff1b8" stroke-width="2.5"/><circle cx="18" cy="8" r="3" fill="none" stroke="#7fd6ff" stroke-width="2"/></svg><div><b>光の道</b>大灯のマスから「港の扉」まで、光の道を引く。<br>・光は縦横にまっすぐ進む。<br>・曲がれるのは、数字が<b>奇数</b>のマス（鏡）だけ。<br>・曲がれるのは<b>${K}回まで</b>。<br>・同じマスは2度通れない。区域の外は通れない。<br><span style="opacity:.8">道の先と同じ行か列のマスを押すと、そこまで光が伸びる。道の上のマスを押すと、そこまで戻る。</span></div></div>`;}
+function showEvacIntro(){logPush('ev');
+  dialog(`<h2>大灯がともった</h2><p class="note">${STORY.boss.final.out}</p><p class="note">${STORY.evac.intro}</p>${evRuleBox()}<div class="row"><button class="pri" data-a="evgo">光を導く</button></div>`);}
+function showEvacRule(){dialog(`<h2>光の道</h2>${evRuleBox()}<div class="row"><button class="pri" data-a="close">つづける</button></div>`);}
+function evacTap(g){const P=MS.ev.path,end=P[P.length-1];S.hint=-1;
+  const i=P.indexOf(g);
+  if(i>=0){if(i===P.length-1){if(P.length>1)P.pop();}else P.length=i+1;render();save();return;}
+  const ex=gx(end),ey=gy(end),tx=gx(g),ty=gy(g);
+  if(ex!==tx&&ey!==ty){toast('光はまっすぐにしか進まない。道の先（光っている点）と同じ行か列のマスを押してね');return;}
+  const d=ex===tx?(ty>ey?W.cols:-W.cols):(tx>ex?1:-1);
+  if(P.length>=2){const pd=end-P[P.length-2];
+    if(d===-pd){toast('来た道は戻れない');return;}
+    if(d!==pd){const v=valAt(end);if(!(v&1)){toast(`道の先のマスは${v}（偶数）。曲がれるのは奇数のマスだけ`);return;}
+      if(evTurns(P)>=MW.evac.turns){toast(`曲がれるのは${MW.evac.turns}回まで`);return;}}}
+  const add=[];for(let q=end+d;;q+=d){if(!inMap(q)){toast('区域の外は通れない');return;}if(P.includes(q)){toast('同じマスは2度通れない');return;}add.push(q);if(q===MW.evac.to||q===g)break;}
+  P.push(...add);render();save();
+  if(P[P.length-1]===MW.evac.to){MS.won=true;save();render();setTimeout(showEnding,500);}
+}
+function evacHint(){const sol=MW.evac.path,P=MS.ev.path;MS.hints++;let L=0;while(L<P.length&&P[L]===sol[L])L++;
+  if(L<P.length){S.hint=sol[L-1];render();centerOn(S.hint,true);toast('光っている枠のマスまで戻すと、そこからつながる道がある',3600);save();return;}
+  let j=L;const d=sol[L]-sol[L-1];while(j+1<sol.length&&sol[j+1]-sol[j]===d)j++;
+  S.hint=sol[j];render();centerOn(S.hint,true);toast(j===sol.length-1?'光っている枠が港の扉':'光っている枠のマスまで、まっすぐ伸ばしてみて',3600);save();}
+// 行・列・ブロック（重なりは両方の区域）と、読める印で残る候補を書く。前のメモは見ず、毎回書き直す
+function autoCands(){
+  const a0=S.cur,A0=W.areas[a0];record();
+  const gc=new Uint16Array(W.N);
+  for(let g=0;g<W.N;g++){if(!W.cellAreas[g].length||!litCell(g))continue;const v=valAt(g);if(v){gc[g]=1<<(v-1);continue;}
+    let m=(1<<W.gmax[g])-1;for(const p of peersG(g)){const q=litCell(p)?valAt(p):0;if(q)m&=~(1<<(q-1));}gc[g]=m;}
+  const areas=[];W.areas.forEach((A,a)=>{if(S.lit[a]){const T=S.tools&A.typeMask;areas.push({A,vals:areaVals(a),cand:new Uint16Array(A.NC),clues:A.clues.filter(cl=>T>>cl.t&1)});}});
+  const narrow=({A,vals,cand,clues})=>{
+    for(let c=0;c<A.NC;c++)cand[c]=gc[A.g[c]];let any=false;
+    const put=(c,m)=>{if(vals[c]||!m)return false;const k=cand[c]&m;if(!k||k===cand[c])return false;cand[c]=k;gc[A.g[c]]=k;any=true;return true;};
+    const rev=(x,y,SUP)=>{let out=0;for(let d=1;d<=9;d++)if(SUP[d]&cand[y])out|=1<<(d-1);return put(x,out);};
+    const cage=cl=>{const cs=cl.cells,n=cs.length,sup=new Array(n).fill(0),ch=new Array(n);
+      (function rec(i,used,sum){if(i===n){if(sum===cl.sum)for(let j=0;j<n;j++)sup[j]|=1<<(ch[j]-1);return;}
+        const m=cand[cs[i]]&~used;for(let d=1;d<=9;d++){const bit=1<<(d-1);if(!(m&bit))continue;if(sum+d>cl.sum)break;ch[i]=d;rec(i+1,used|bit,sum+d);}})(0,0,0);
+      for(let j=0;j<n;j++)put(cs[j],sup[j]);};
+    for(const cl of clues)switch(cl.t){
+      case T_WHITE:rev(cl.a,cl.b,SUP_WHITE);rev(cl.b,cl.a,SUP_WHITE);break;
+      case T_BLACK:rev(cl.a,cl.b,SUP_BLACK);rev(cl.b,cl.a,SUP_BLACK);break;
+      case T_INEQ:rev(cl.a,cl.b,SUP_GT);rev(cl.b,cl.a,SUP_LT);break;
+      case T_PARITY:put(cl.c,cl.odd?ODD:EVEN);break;
+      case T_THERMO:for(let i=0;i+1<cl.cells.length;i++){rev(cl.cells[i],cl.cells[i+1],SUP_GT);rev(cl.cells[i+1],cl.cells[i],SUP_LT);}break;
+      case T_CAGE:cage(cl);break;
+      default:for(const [x,m] of clueSupport(cl,cand,vals,1))put(x,m);
+    }
+    return any;};
+  for(let it=0,ch=true;ch&&it<80;it++){ch=false;for(const R of areas)if(narrow(R))ch=true;}
+  const lock=bossLock(a0);
+  for(let c=0;c<A0.NC;c++)if(c!==lock&&!valAt(A0.g[c]))S.memo[A0.g[c]]=gc[A0.g[c]];
+  const any=A0.clues.some(cl=>S.tools>>cl.t&1);
+  drawBoard();drawPad();save();toast(`「${A0.name}」に、行・列・ブロック${any?'と読める印':''}で残る候補を書いた`);
+}
+// ---------- 理由つきヒント ----------
+// プレイヤーが埋めた数字だけを前提に、候補を削った理由を1つずつ記録しながら解く
+function explainSolve(room,T,level,known,lock){
+  const G=geo(room),NC=G.NC,UN=G.UN;if(lock===undefined)lock=-1;
+  const cand=new Uint16Array(NC),val=Uint8Array.from(known);
+  const rs=[];for(let c=0;c<NC;c++)rs.push(new Array(10).fill(null));
+  const elim=(c,d,why)=>{const b=1<<(d-1);if(val[c]||!(cand[c]&b))return false;cand[c]&=~b;rs[c][d]=why;return true;};
+  for(let c=0;c<NC;c++){cand[c]=G.FULL;const dm=room.dom?room.dom[c]:G.FULL;if(dm!==G.FULL)for(let d=1;d<=G.n;d++)if(!(dm>>(d-1)&1))elim(c,d,{k:'dom',m:POP[dm]});}
+  for(let c=0;c<NC;c++)if(val[c])for(const p of G.PE[c])elim(p,val[c],{k:'peer',by:c});
+  for(let c=0;c<NC;c++)if(val[c])cand[c]=1<<(val[c]-1);
+  const clues=room.clues.filter(cl=>T>>cl.t&1);
+  function revise(a,b,SUP,cl){
+    if(val[a])return false;if(level===0&&!val[b])return false;
+    const om=cand[b];let ch=false;
+    for(let d=1;d<=9;d++)if((cand[a]>>(d-1)&1)&&!(SUP[d]&om))ch=elim(a,d,{k:'clue',cl,other:b,om})||ch;
+    return ch;
+  }
+  function cage(cl){
+    const cs=cl.cells,n=cs.length;
+    if(level===0&&cs.filter(c=>!val[c]).length>1)return false;
+    const sup=new Array(n).fill(0),ch=new Array(n);
+    (function rec(i,used,sum){
+      if(i===n){if(sum===cl.sum)for(let j=0;j<n;j++)sup[j]|=1<<(ch[j]-1);return;}
+      const m=cand[cs[i]]&~used;
+      for(let d=1;d<=9;d++){const bit=1<<(d-1);if(!(m&bit))continue;if(sum+d>cl.sum)break;ch[i]=d;rec(i+1,used|bit,sum+d);}
+    })(0,0,0);
+    let any=false;
+    for(let j=0;j<n;j++)for(let d=1;d<=9;d++)if(!(sup[j]>>(d-1)&1))any=elim(cs[j],d,{k:'clue',cl})||any;
+    return any;
+  }
+  function propClues(){
+    let ch=false;
+    for(const cl of clues){
+      switch(cl.t){
+        case T_WHITE:ch=revise(cl.a,cl.b,SUP_WHITE,cl)||ch;ch=revise(cl.b,cl.a,SUP_WHITE,cl)||ch;break;
+        case T_BLACK:ch=revise(cl.a,cl.b,SUP_BLACK,cl)||ch;ch=revise(cl.b,cl.a,SUP_BLACK,cl)||ch;break;
+        case T_INEQ:ch=revise(cl.a,cl.b,SUP_GT,cl)||ch;ch=revise(cl.b,cl.a,SUP_LT,cl)||ch;break;
+        case T_PARITY:for(let d=1;d<=9;d++)if((d%2===1)!==cl.odd)ch=elim(cl.c,d,{k:'clue',cl})||ch;break;
+        case T_THERMO:for(let i=0;i+1<cl.cells.length;i++){
+          ch=revise(cl.cells[i],cl.cells[i+1],SUP_GT,cl)||ch;ch=revise(cl.cells[i+1],cl.cells[i],SUP_LT,cl)||ch;}break;
+        case T_CAGE:ch=cage(cl)||ch;break;
+        default:for(const [x,m,q] of clueSupport(cl,cand,val,level)){if(val[x]||!m)continue;for(let d=1;d<=9;d++)if(!(m>>(d-1)&1))ch=elim(x,d,{k:'clue',cl,q})||ch;}
+      }
+    }
+    return ch;
+  }
+  function locked(){
+    for(let u=0;u<UN.length;u++){const U=UN[u];
+      for(let d=1;d<=G.n;d++){const bit=1<<(d-1);const cs=[];let placed=false;
+        for(const c of U){if(val[c]===d){placed=true;break;}if(!val[c]&&(cand[c]&bit))cs.push(c);}
+        if(placed||cs.length<2||cs.length>3)continue;
+        let ch=false;
+        for(const tu of G.CU[cs[0]]){if(tu===u||!cs.every(c=>G.CU[c].includes(tu)))continue;
+          for(const c of UN[tu])if(!cs.includes(c))ch=elim(c,d,{k:'locked',d,cells:cs.slice(),u})||ch;}
+        if(ch)return true;
+      }
+    }
+    return false;
+  }
+  function pairs(){
+    for(let u=0;u<UN.length;u++){const U=UN[u],L=U.length;
+      for(let i=0;i<L;i++){const a=U[i];if(val[a]||POP[cand[a]]!==2)continue;
+        for(let j=i+1;j<L;j++){const b=U[j];if(val[b]||cand[b]!==cand[a])continue;
+          const m=cand[a];let ch=false;
+          for(const c of U)if(c!==a&&c!==b)for(let d=1;d<=9;d++)if(m>>(d-1)&1)ch=elim(c,d,{k:'pair',cells:[a,b],m,u})||ch;
+          if(ch)return true;
+        }
+      }
+    }
+    return false;
+  }
+  function singles(){
+    const out=[];
+    for(let c=0;c<NC;c++)if(!val[c]&&c!==lock&&POP[cand[c]]===1)out.push({cell:c,digit:DIG[cand[c]],tech:'naked'});
+    for(let u=0;u<UN.length;u++){const U=UN[u];
+      for(let d=1;d<=G.n;d++){const bit=1<<(d-1);let at=-1,cnt=0,placed=false;
+        for(const c of U){if(val[c]===d){placed=true;break;}if(!val[c]&&(cand[c]&bit)){cnt++;at=c;}}
+        if(!placed&&cnt===1&&at!==lock)out.push({cell:at,digit:d,tech:'hidden',unit:u});
+      }
+    }
+    return out;
+  }
+  for(let guard=0;guard<500;guard++){
+    if(propClues())continue;
+    const list=singles();
+    if(list.length){
+      const ctx={cand,rs,val,G};
+      let best=null,bs=1e9;
+      for(const s of list){const sc=stepCost(s,ctx);if(sc<bs){bs=sc;best=s;}}
+      return Object.assign(best,ctx);
+    }
+    if(level>=2&&(locked()||pairs()))continue;
+    return null;
+  }
+  return null;
+}
+// 説明の重さ：印や絞り込みに頼る理由の数（少ないほど人間に易しい）
+function stepCost(s,ctx){
+  let k=0;const heavy=r=>r&&r.k!=='peer'&&r.k!=='dom';
+  if(s.tech==='naked'){for(let d=1;d<=ctx.G.n;d++)if(d!==s.digit&&heavy(ctx.rs[s.cell][d]))k++;}
+  else{for(const c of ctx.G.UN[s.unit])if(c!==s.cell&&!ctx.val[c]&&heavy(ctx.rs[c][s.digit]))k++;}
+  return k;
+}
+let HN=9; // ヒントで見ている区域の大きさ
+const rcName=c=>`${(c/HN|0)+1}行${c%HN+1}列`;
+const unitName=(u,ctx)=>ctx.G.UNAME[u];
+const digs=list=>list.join('・');
+const maskList=m=>{const a=[];for(let d=1;d<=9;d++)if(m>>(d-1)&1)a.push(d);return a;};
+function dirOf(c,o){
+  if(o===c-1&&(o/HN|0)===(c/HN|0))return '左のマス';if(o===c+1&&(o/HN|0)===(c/HN|0))return '右のマス';
+  if(o===c-HN)return '上のマス';if(o===c+HN)return '下のマス';return rcName(o);
+}
+// マス c から数字 ds が消えた理由を文にする。marks に関係マスを足し、drill に掘り下げ候補を足す
+function reasonLines(c,ds,ctx,marks,drill,prefix){
+  const lines=[];const peerD=[],domD=[];let domM=0;const groups=new Map();
+  for(const d of ds){const r=ctx.rs[c][d];if(!r)continue;
+    if(r.k==='peer'){peerD.push(d);marks.add(r.by);continue;}
+    if(r.k==='dom'){domD.push(d);domM=r.m;continue;}
+    const key=r.k==='clue'?('c'+ctx.clueIdx(r.cl)+'_'+(r.other??'')+'_'+(r.q??'')):(r.k+(r.cells||[]).join(','));
+    if(!groups.has(key))groups.set(key,{r,ds:[]});groups.get(key).ds.push(d);}
+  const P=prefix||'';
+  if(domD.length)lines.push(`${P}${domD.length>1?`${domD[0]}〜${domD[domD.length-1]}`:domD[0]}は、${domM}×${domM}の区域と重なっているマスなので入らない。`);
+  if(peerD.length)lines.push(`${P}${digs(peerD)}は、${ctx.G.PEERTXT}にもうある。`);
+  for(const {r,ds:g} of groups.values()){
+    if(r.k==='locked'){r.cells.forEach(x=>marks.add(x));
+      lines.push(`${P}${r.d}は、${unitName(r.u,ctx)}の中では色のついたマスのどれかに必ず入る。だからここには入らない。`);continue;}
+    if(r.k==='pair'){r.cells.forEach(x=>marks.add(x));
+      lines.push(`${P}色のついた2マスが${digs(maskList(r.m))}で埋まるので、${digs(g)}は入らない。`);continue;}
+    const cl=r.cl,o=r.other;
+    if(o!==undefined){marks.add(o);if(!ctx.val[o])drill.add(o);}
+    const om=maskList(r.om||0),dir=o!==undefined?dirOf(c,o):'';
+    const known=o!==undefined&&ctx.val[o];
+    const oText=known?`${dir}は${ctx.val[o]}`:`${dir}に入るのは${digs(om)}`;
+    switch(cl.t){
+      case T_WHITE:lines.push(`${P}白い珠で、${dir}との差は1。${oText}なので、${digs(g)}は入らない。`);break;
+      case T_BLACK:lines.push(`${P}黒い珠で、${dir}とは2倍の関係。${oText}なので、${digs(g)}は入らない。`);break;
+      case T_INEQ:case T_THERMO:{
+        let smaller;
+        if(cl.t===T_INEQ)smaller=cl.a===c;
+        else smaller=cl.cells.indexOf(c)<cl.cells.indexOf(o);
+        const name=cl.t===T_INEQ?'くちばし':'のぼり道';
+        if(smaller)lines.push(`${P}${name}で、${dir}より小さい。${known?oText:`${dir}は最大${om[om.length-1]}`}なので、${digs(g)}は入らない。`);
+        else lines.push(`${P}${name}で、${dir}より大きい。${known?oText:`${dir}は最小${om[0]}`}なので、${digs(g)}は入らない。`);
+        break;}
+      case T_PARITY:lines.push(`${P}${cl.odd?'丸なので奇数':'四角なので偶数'}。${digs(g)}は入らない。`);break;
+      case T_CAGE:cl.cells.forEach(x=>{if(x!==c){marks.add(x);if(!ctx.val[x])drill.add(x);}});
+        lines.push(`${P}かこいの合計は${cl.sum}。ほかのマスの候補と組み合わせても${cl.sum}にならないので、${digs(g)}は入らない。`);break;
+      case T_ARROW:[cl.c].concat(cl.cells).forEach(x=>{if(x!==c){marks.add(x);if(!ctx.val[x])drill.add(x);}});
+        lines.push(`${P}しるべ矢で、矢の上の合計が丸の数字になる。ほかのマスの候補と組み合わせても合わないので、${digs(g)}は入らない。`);break;
+      case T_FAR:{const i=cl.cells.indexOf(c);const ns=[cl.cells[i-1],cl.cells[i+1]].filter(x=>x!==undefined);ns.forEach(x=>{marks.add(x);if(!ctx.val[x])drill.add(x);});
+        lines.push(`${P}へだて糸で、隣とは5以上ちがう。隣${ns.map(x=>ctx.val[x]?`の${ctx.val[x]}`:`に入りうる${digs(maskList(ctx.cand[x]))}`).join('、')}と比べると、${digs(g)}は入らない。`);break;}
+      case T_ZIP:cl.cells.forEach(x=>{if(x!==c){marks.add(x);if(!ctx.val[x])drill.add(x);}});
+        lines.push(`${P}天秤棒で、まん中から同じだけ離れた2マスの和が、まん中の数字。ほかのマスの候補と組み合わせても合わないので、${digs(g)}は入らない。`);break;
+      case T_SKY:{const n=cl.cells.length,i=cl.cells.indexOf(c),w=['上','下','左','右'][cl.side]+'の見通し窓';
+        if(r.q==='b'){if(cl.num===1)lines.push(i===0?`${P}${w}から見えるのは1つだけ。いちばん手前がいちばん高い${n}。`:`${P}${w}から見えるのは1つだけなので、${digs(g)}は入らない。`);
+          else lines.push(`${P}${w}から${cl.num}つ見えるはず。端から${i+1}番目のここに${digs(g)}が入ると、高すぎて、見える数が${cl.num}つに届かない。`);}
+        else{cl.cells.forEach(x=>{if(x!==c){marks.add(x);if(!ctx.val[x])drill.add(x);}});
+          lines.push(`${P}${w}から見えるのは${cl.num}つ。残りのマスに候補を並べてみても、ここが${digs(g)}だと${cl.num}つにならない。`);}
+        break;}
+      case T_QUAD:cl.cells.forEach(x=>{if(x!==c)marks.add(x);});
+        if(r.q)lines.push(`${P}四つ星の${r.q}は、まわりの4マスのどこかに入る。ほかの3マスには${r.q}が入れないので、ここが${r.q}。${digs(g)}は入らない。`);
+        else lines.push(`${P}四つ星に数字が4つあるので、まわりの4マスはその${digs(cl.digs)}で埋まる。${digs(g)}は入らない。`);break;
+    }
+  }
+  return lines;
+}
+let hintView=null; // {a, ctx, stack:[{cell, lines, marks, drill}]}
+function hintPage(ctx,cell,top){
+  const marks=new Set(),drill=new Set();let lines=[];const n=ctx.G.n;
+  if(top){
+    const s=top;
+    if(s.tech==='naked'){
+      lines.push(`<b>${rcName(cell)}に入るのは${s.digit}だけ。</b>`);
+      const others=[];for(let d=1;d<=n;d++)if(d!==s.digit)others.push(d);
+      lines=lines.concat(reasonLines(cell,others,ctx,marks,drill));
+    }else{
+      lines.push(`<b>${unitName(s.unit,ctx)}で${s.digit}が入れるのは、${rcName(cell)}だけ。</b>`);
+      const peerCells=[];
+      for(const x of ctx.G.UN[s.unit]){if(x===cell||ctx.val[x])continue;const r=ctx.rs[x][s.digit];
+        if(!r)continue;
+        if(r.k==='peer'){peerCells.push(x);marks.add(r.by);marks.add(x);continue;}
+        marks.add(x);lines=lines.concat(reasonLines(x,[s.digit],ctx,marks,drill,`${rcName(x)}：`));}
+      if(peerCells.length)lines.splice(1,0,`ほかの${peerCells.length}マスは、${ctx.G.PEERTXT}にもう${s.digit}がある。`);
+    }
+  }else{
+    const have=maskList(ctx.cand[cell]);const gone=[];for(let d=1;d<=n;d++)if(!have.includes(d))gone.push(d);
+    lines.push(`<b>${rcName(cell)}に入るのは${digs(have)}。</b>`);
+    lines=lines.concat(reasonLines(cell,gone,ctx,marks,drill));
+  }
+  marks.delete(cell);drill.delete(cell);
+  return {cell,lines,marks:[...marks],drill:[...drill]};
+}
+function renderHint(){
+  const v=hintView,p=v.stack[v.stack.length-1],A=W.areas[v.a];HN=A.n;
+  S.hint=A.g[p.cell];S.hintMarks=p.marks.map(c=>A.g[c]);S.sel=A.g[v.stack[0].cell];drawBoard();
+  if(!isVisible(S.hint))centerOn(S.hint,true);
+  const btns=p.drill.filter(c=>!v.stack.some(x=>x.cell===c)).slice(0,4).map(c=>`<button data-h="drill" data-c="${c}">${rcName(c)}はなぜ？</button>`).join('');
+  $('hintPanel').innerHTML=`<div class="hp-text"><p class="hp-area">「${A.name}」の中で数えます（行は上から、列は左から）</p>${p.lines.map(l=>`<p>${l}</p>`).join('')}</div>
+    <div class="hp-btns">${btns}${v.stack.length>1?'<button data-h="back">← もどる</button>':''}<button data-h="close" class="pri">とじる</button></div>`;
+  $('pad').hidden=true;$('hintPanel').hidden=false;$('hintPanel').scrollTop=0;
+}
+function closeHint(){hintView=null;if(S){S.hint=-1;S.hintMarks=[];}$('hintPanel').hidden=true;$('pad').hidden=false;if(W){drawBoard();drawPad();}}
+function doHint(){
+  if(zoomOut)setZoom(false,-1);
+  const order=[S.cur];W.areas.forEach((_,a)=>{if(a!==S.cur&&S.lit[a])order.push(a);});
+  for(const a of order){const A=W.areas[a];if(areaCount(a)===A.NC)continue;HN=A.n;
+    const res=explainSolve(A,S.tools&A.typeMask,W.level,areaVals(a),bossLock(a));
+    if(!res)continue;S.hints++;
+    if(a!==S.cur){S.cur=a;drawHeader();drawPad();toast(`「${A.name}」に進めるマスがある`);}
+    save();
+    const ctx={cand:res.cand,rs:res.rs,val:res.val,G:res.G,clueIdx:cl=>A.clues.indexOf(cl)};
+    hintView={a,ctx,stack:[hintPage(ctx,res.cell,res)]};renderHint();return;
+  }
+  if(BV<0){const k=MW.bosses.findIndex((b,k)=>!bossDone(k)&&MS.lit[b.host]&&bossReady(k));
+    if(k>=0){centerOn(MW.bosses[k].g,true);toast(`「${BI(k).name}」に挑める。金色のマスを押してみよう`,3600);return;}}
+  toast('いま確定できるマスが見つからない');
+}
+$('hintPanel').addEventListener('click',e=>{
+  const b=e.target.closest('button');if(!b||!hintView)return;
+  if(b.dataset.h==='close')closeHint();
+  else if(b.dataset.h==='back'){hintView.stack.pop();renderHint();}
+  else if(b.dataset.h==='drill'){hintView.stack.push(hintPage(hintView.ctx,+b.dataset.c,null));renderHint();}
+});
+
+function showRules(){
+  let h=`<h2>遊び方</h2>
+  <p>大きさのちがう「区域」（9×9・7×7・6×6・4×4）がいくつも重なり合った、1枚の回廊です。区域ごとに、各行・各列・太枠のブロックに1〜（区域の大きさ）が1つずつ入ります。7×7の区域は、ブロックの代わりにいびつな形で区切られています。区域の名前を押すと、その区域の決まりが読めます。</p>
+  <p>盤は指でスクロールできます。<b>全体</b>ボタン（右上）で回廊全体を見渡し、見たい場所を押すとそこへ寄ります。</p>
+  <p>マスを選んで数字を押します。正しい数字だけが灯り、違っていればミスに数えます。</p>
+  <p><b>水色がかったマスは「重なり」</b>。2つの区域に属していて、両方の決まりに従います。小さい区域と重なるマスには、小さいほうの数字しか入りません（6×6と重なれば1〜6）。重なりはブロックの切れ目とずれていることがあります。まだ暗い区域との重なりに数字を入れると、その区域に灯りがともります。</p>
+  <p>点線や薄い記号は、まだ読めない印です。<b>きらめくマス</b>を埋めると手引きが手に入り、その印が読めるようになります。</p>
+  <p><b>金色のひし形のマスはボス</b>。押すと、別の1枚の9×9の盤に入ります。ボスの盤には、そこだけの決まりがあります。解き終えると★のマスの数字を持って本盤に戻り、ボスのマスにその数字が入ります。ボスは9×9の区域にいて、その数字が無いと区域の残りは埋まりません。章の終わりのボスを越えると、手引きが手に入り、閉ざされていた先の区域が開きます。最後のボス（大灯）は、すべての区域に灯りがともると挑めます。大灯をともし、回廊のマスをすべて埋めたら、最後に光の道を港まで引きます。</p>
+  <p><b>候補を書く</b>は、いま見ている区域に、行・列・ブロックと読める印で残る数字をメモします。押すたびに、その区域のメモを書き直します。<b>↶ ↷</b>で一手戻る・進む。<b>ヒント</b>は、いま確定できるマスと、その理由を1つずつ見せます。</p>
+  <p>印が無い場所については、何も決まりません（「印が無いから差は1ではない」とは言えません）。</p>`;
+  MW.bosses.forEach((b,k)=>{if(!MS.log.includes('bi'+k))return;h+=`<h3>${BI(k).name}の決まり</h3>`+bossRuleBox(k);});
+  h+=`<h3>手引き</h3>`;
+  for(const t of MW.toolTypes)h+=(MS.tools>>t&1)?`<div class="rule">${icon(t)}<div><b>${TOOLS[t].name}</b>${TOOLS[t].rule}</div></div>`
+    :`<div class="rule lock"><svg viewBox="0 0 24 24"><text x="12" y="18" text-anchor="middle" font-size="16" fill="#8d84a6">？</text></svg><div><b>？？？</b>まだ見つけていない</div></div>`;
+  dialog(h+`<div class="row"><button class="pri" data-a="close">とじる</button></div>`);
+}
+// これまでの記録：読んだ区域の紹介とボスの前後の文を、読んだ順に
+function showLog(){
+  let h=`<h2>これまでの記録</h2><p class="note">${STORY.intro}${STORY.intro2}</p>`;
+  for(const key of MS.log){
+    if(key[0]==='a'){const A=MW.areas[+key.slice(1)];h+=`<h3>${A.name}</h3><p class="note">${A.intro}</p>`;}
+    else if(key.startsWith('bi')){const B=BI(+key.slice(2));h+=`<h3>${B.name}</h3><p class="note">${B.intro}</p>`;}
+    else if(key.startsWith('bo')){const k=+key.slice(2),B=BI(k);h+=`<h3>${B.name}を越えた</h3><p class="note">${B.out}${B.open?' '+B.open:''}</p>`;}
+  }
+  if(MS.log.includes('ev'))h+=`<h3>光の道</h3><p class="note">${STORY.evac.intro}</p>`;
+  if(MS.won)h+=`<h3>夜明け</h3><p class="note">${MW.evac?STORY.evac.done+' ':''}${STORY.ending}</p>`;
+  dialog(h+`<div class="row"><button class="pri" data-a="close">とじる</button></div>`);
+}
+function showMap(){
+  let h=`<h2>区域の一覧</h2><div class="mapgrid" style="grid-template-columns:repeat(3,1fr)">`;
+  MW.areas.forEach((A,a)=>{const k=areaCount2(a);
+    h+=MS.lit[a]?`<button data-a="go" data-r="${a}" class="${a===MS.cur&&BV<0?'cur ':''}${k===A.NC?'full':''}">${A.name}<br>${A.n}×${A.n}　${k}/${A.NC}${A.boss>=0?`<br>${bossDone(A.boss)?'◇':'◆'}${BI(A.boss).name}`:''}</button>`:`<button class="dark" disabled>？</button>`;});
+  dialog(h+`</div><div class="row"><button data-a="close">とじる</button></div>`);
+}
+function showMenu(){
+  dialog(`<h2>灯数回廊</h2>
+  <p>全体 ${totalPct()}%　時間 ${fmtTime(MS.time)}<br>回廊番号 ${MW.seed}（${{s:'小',m:'中',l:'大'}[MW.size]}・${['かんたん','ふつう','むずかしい'][MW.level]||''}）</p>
+  <div class="row"><button data-a="rules">遊び方と手引き</button><button data-a="log">これまでの記録</button></div>
+  <div class="row"><button data-a="map">区域の一覧</button><button data-a="new">新しい回廊</button></div>
+  <div class="row"><button class="pri" data-a="close">もどる</button></div>`);
+}
+let pick={size:'s',level:0};
+function showNew(){
+  const b=(k,v,label)=>`<button data-a="pick" data-k="${k}" data-v="${v}" class="${String(pick[k])===String(v)?'sel':''}">${label}</button>`;
+  dialog(`<h2>新しい回廊</h2>
+  <h3>広さ</h3><div class="row">${b('size','s','小<br>5区域・ボス2')}${b('size','m','中<br>9区域・ボス3')}${b('size','l','大<br>12区域・ボス4')}</div>
+  <h3>むずかしさ</h3><div class="row">${b('level',0,'かんたん')}${b('level',1,'ふつう')}${b('level',2,'むずかしい')}</div>
+  <p style="color:var(--dim);font-size:12px">かんたん：数字が多く、印は隣が埋まってから使えば足ります。<br>ふつう：数字が少なめ。印の両側の候補をメモで絞る場面があります。<br>むずかしい：さらに「2マスに2つの数字」などの考え方が要ります。</p>
+  <div class="row">${MW?'<button data-a="close">やめる</button>':''}<button class="pri" data-a="start">はじめる</button></div>`);
+}
+function startGeneration(){
+  dq=[];
+  dialog(`<style>@keyframes genpulse{0%,100%{opacity:.55}50%{opacity:1}}#genbar{animation:genpulse 1.1s ease-in-out infinite;min-width:4%;transition:width .2s}</style><h2>回廊を組み立てています</h2><p>論理だけで踏破できる道すじを確かめています。</p><div class="bar"><i id="genbar" style="width:4%"></i></div>`);
+  const seed=(Date.now()%1000000)|0;const it=generateBest(seed,pick.size,pick.level,{s:6,m:4,l:3}[pick.size]);
+  // 画面に「組み立て中」が出てから計算を始める（押せたことがすぐ分かるように）
+  let begun=false;const begin=()=>{if(begun)return;begun=true;step();};
+  requestAnimationFrame(()=>setTimeout(begin,0));setTimeout(begin,80);  // 裏に回っていて描画が止まっていても始める
+  function step(){
+    const t0=performance.now();let r;
+    try{do{r=it.next();}while(!r.done&&performance.now()-t0<24);}catch(e){dialog(`<h2>失敗しました</h2><p>もう一度お試しください。</p><div class="row"><button class="pri" data-a="new">もどる</button></div>`);return;}
+    if(r.done){try{const old=localStorage.getItem(SAVE_KEY);if(old)localStorage.setItem('tousuu-kairou-backup',old);}catch(e){}
+      BV=-1;MW=W=r.value;newState();hist=[];redo=[];closeHint();save();$('overlay').classList.remove('show');
+      setZoom(false,areaCenter(W.start));showIntro();}
+    else{const b=$('genbar');if(b)b.style.width=Math.max(4,Math.round(r.value*100))+'%';setTimeout(step,0);}
+  }
+}
+function showIntro(){
+  dialog(`<h2>灯数回廊</h2><p class="note">${STORY.intro}</p><p class="note">${STORY.intro2}</p>
+  <p>水色がかったマスは、隣の区域との重なり。そこに数字を入れると、隣に灯りがともります。区域の名前を押すと、その区域の決まりが読めます。</p>
+  <div class="row"><button data-a="rules">遊び方</button><button class="pri" data-a="intro">はじめる</button></div>`);
+}
+function showTitle(){
+  dialog(`<h2>灯数回廊</h2><p>数独でできた回廊を、灯りをともしながら登っていくパズル。</p>
+  <div class="row">${hasSave()?'<button class="pri" data-a="cont">つづきから</button>':''}<button ${hasSave()?'':'class="pri"'} data-a="new">新しい回廊</button></div>`);
+}
+
+$('dialog').addEventListener('click',e=>{
+  const b=e.target.closest('button');if(!b)return;const a=b.dataset.a;
+  if(a==='close')closeDialog();
+  else if(a==='rules')showRules();
+  else if(a==='log')showLog();
+  else if(a==='map')showMap();
+  else if(a==='new'){dq=[];showNew();}
+  else if(a==='intro'){for(const x of MS.pre||[])dq.push(()=>showArea(x));MS.pre=[];showArea(MW.start);}
+  else if(a==='pick'){pick[b.dataset.k]=b.dataset.k==='level'?+b.dataset.v:b.dataset.v;showNew();}
+  else if(a==='start')startGeneration();
+  else if(a==='boss'){dq=[];$('overlay').classList.remove('show');enterBoss(+b.dataset.k);}
+  else if(a==='bossret')bossReturn();
+  else if(a==='evgo'){closeDialog();setZoom(false,MS.ev.path[0]);}
+  else if(a==='go'){dq=[];closeDialog();if(BV>=0)exitBoss();const r=+b.dataset.r;S.cur=r;S.sel=-1;setZoom(false,areaCenter(r));}
+  else if(a==='cont'){
+    let ok=false;try{ok=load();if(ok){hist=[];redo=[];dq=[];closeDialog();setZoom(false,S.sel>=0?S.sel:areaCenter(S.cur));}}catch(e){loadError='表示: '+(e&&e.message||e);ok=false;MW=W=null;}
+    if(!ok)dialog(`<h2>つづきを読めませんでした</h2><p>保存データの読み込みで問題が起きました。この画面をスクショで送ってください。</p>
+      <p style="color:var(--dim);font-size:12px;word-break:break-all">${(loadError||'不明').replace(/[<>&]/g,'')}</p>
+      <div class="row"><button data-a="new">新しい回廊</button></div>`);}
+});
+$('menuBtn').addEventListener('click',()=>{if(MW)showMenu();});
+$('roomInfo').addEventListener('click',()=>{if(!MW)return;if(BV>=0)showBossIntro(BV,true);else showArea(S.cur);});
+$('zoomBtn').addEventListener('click',()=>{if(!W)return;if(BV>=0){exitBoss();return;}
+  if(zoomOut)setZoom(false,S.sel>=0?S.sel:areaCenter(S.cur));else{if(hintView)closeHint();setZoom(true,-1);}});
+$('mini').addEventListener('click',()=>{if(W&&BV<0)$('zoomBtn').click();});
+$('tools').addEventListener('click',()=>{if(MW)showRules();});
+$('pad').addEventListener('click',e=>{
+  const b=e.target.closest('button');if(!b||!W)return;
+  if(b.dataset.d)inputDigit(+b.dataset.d);
+  else if(b.dataset.f==='memo'){memoMode=!memoMode;drawPad();}
+  else if(b.dataset.f==='erase'){if(S.sel>=0&&S.memo[S.sel]){record();S.memo[S.sel]=0;drawBoard();drawPad();save();}}
+  else if(b.dataset.f==='undo')stepHistory(hist,redo);
+  else if(b.dataset.f==='redo')stepHistory(redo,hist);
+  else if(b.dataset.f==='hint'){if(BV<0&&MS.ev&&!MS.won)evacHint();else doHint();}
+  else if(b.dataset.f==='evback'){const P=MS.ev.path;if(P.length>1){const pd=P[P.length-1]-P[P.length-2];do P.pop();while(P.length>1&&P[P.length-1]-P[P.length-2]===pd);}S.hint=-1;render();save();}
+  else if(b.dataset.f==='evreset'){MS.ev.path.length=1;S.hint=-1;render();save();}
+  else if(b.dataset.f==='evrule')showEvacRule();
+  else if(b.dataset.f==='cands')autoCands();
+});
+const board=$('board');
+board.addEventListener('click',e=>{
+  if(!W)return;const rc=board.getBoundingClientRect();
+  const x=Math.floor(((e.clientX-rc.left)/CELL*100-M)/100),y=Math.floor(((e.clientY-rc.top)/CELL*100-M)/100);
+  if(x<0||y<0||x>=W.cols||y>=W.rows)return;const g=y*W.cols+x;if(!inMap(g))return;
+  if(BV<0&&MS.ev&&!MS.won){evacTap(g);return;}
+  if(zoomOut){const a=W.cellAreas[g].find(q=>S.lit[q]);if(a===undefined){toast('まだ暗い区域');return;}S.cur=a;S.sel=litCell(g)?g:-1;setZoom(false,g);return;}
+  if(!litCell(g)){const b=W.cellAreas[g].find(q=>!gateOK(q));
+    toast(b!==undefined?`「${BI(MW.areas[b].gate).name}」を越えるまで、この先は暗いまま`:'まだ暗い。重なりのマスを埋めると灯りがともる');return;}
+  selectCell(g);
+});
+$('boardWrap').addEventListener('scroll',onScroll,{passive:true});
+window.addEventListener('resize',()=>{if(W){CELL=zoomOut?overviewCell():normalCell();drawBoard();}});
+document.addEventListener('keydown',e=>{
+  if(!W||$('overlay').classList.contains('show')||(BV<0&&MS.ev&&!MS.won))return;
+  if(e.key>='1'&&e.key<='9'){inputDigit(+e.key);return;}
+  if(e.key==='m'){memoMode=!memoMode;drawPad();return;}
+  const mv={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1]}[e.key];
+  if(mv){e.preventDefault();let g=S.sel<0?areaCenter(S.cur):S.sel;
+    const x=gx(g)+mv[0],y=gy(g)+mv[1];if(x<0||y<0||x>=W.cols||y>=W.rows)return;const ng=y*W.cols+x;
+    if(inMap(ng)&&litCell(ng)){S.sel=-1;selectCell(ng);if(!isVisible(ng))centerOn(ng,true);}}
+});
+setInterval(()=>{
+  const now=Date.now();
+  if(MS&&!MS.won&&!document.hidden&&!$('overlay').classList.contains('show')&&lastTick)MS.time+=(now-lastTick)/1000;
+  lastTick=now;
+},1000);
+document.addEventListener('visibilitychange',()=>{lastTick=0;if(document.hidden&&MW)save();});
+showTitle();
+if('serviceWorker' in navigator&&location.protocol==='https:'&&location.pathname.includes('/tousuu-kairou/'))navigator.serviceWorker.register('sw.js').catch(()=>{});
+</script>
+</body>
+</html>
