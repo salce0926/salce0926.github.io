@@ -1011,7 +1011,7 @@ const setM=()=>{M=W.areas.some(A=>A.clues.some(cl=>cl.t===T_SKY))?64:30;};
 function render(){drawHeader();drawTools();drawBoard();drawPad();}
 // 今やることを1行だけ。その場面のあいだだけ出て、済んだら消える
 function guideText(){
-  if(BV>=0)return '★のマスがこの盤の答え。この盤を解くと、★の数字を持って本盤へ戻る。';
+  if(BV>=0)return `<b>この盤だけ：</b>${exRule(MW.bosses[BV].ex)}`;
   if(MS.won||MS.ev)return '';
   let any=false;for(let g=0;g<MW.N;g++)if(MS.filled[g]){any=true;break;}
   if(!any)return '明るいマスを選んで、入る数字を押そう。違う数字は入らない。';
@@ -1028,7 +1028,7 @@ function drawGuide(){const el=$('guide');if(!el)return;const t=MW?guideText():''
 function drawHeader(){drawGuide();
   if(BV>=0){const b=MW.bosses[BV];
     $('roomName').textContent=BI(BV).name+'　ⓘ';
-    $('progress').textContent=`★の数字を本盤へ　${areaCount(0)}/81　ミス ${MS.misses}`;
+    $('progress').textContent=`ボスの盤　${areaCount(0)}/81　ミス ${MS.misses}`;
     $('mini').innerHTML='';$('mini').hidden=true;$('zoomBtn').textContent='本盤へ';return;}
   $('mini').hidden=false;
   const A=W.areas[S.cur];
@@ -1059,13 +1059,19 @@ function drawBoard(){
   const marks=new Set(S.hint>=0?S.hintMarks||[]:[]);
   const X=g=>gx(g)*100,Y=g=>gy(g)*100,cx=g=>gx(g)*100+50,cy=g=>gy(g)*100+50;
   let h='';
+  // 斜めのとなり・桂馬の盤：選んだマスと同じ数字を置けない相手（行・列・ブロックとは別の色で）
+  const exP=new Set();
+  if(sel>=0)for(const a of W.cellAreas[sel]){const A=W.areas[a];if(!(A.ex&(EX_KING|EX_KNIGHT)))continue;
+    const c=localOf(W,a,sel),r=c/A.n|0,q=c%A.n;
+    for(const [dy,dx] of (A.ex&EX_KING?[[1,1],[1,-1],[-1,1],[-1,-1]]:[]).concat(A.ex&EX_KNIGHT?KNIGHT:[])){const rr=r+dy,cc=q+dx;if(rr>=0&&cc>=0&&rr<A.n&&cc<A.n)exP.add(A.g[rr*A.n+cc]);}}
   // マスの地
   for(let g=0;g<W.N;g++){const as=W.cellAreas[g];if(!as.length||!as.some(a=>vis[a]))continue;
     if(!litCell(g)){h+=`<rect x="${X(g)}" y="${Y(g)}" width="100" height="100" fill="#110e18"/>`;continue;}
     const shared=as.length>1;let f=shared?'#1b3c3e':'#241f31';
     if(sel>=0){if(g===sel)f='#6b5420';else if(selV&&valAt(g)===selV)f='#4c3f70';else if(peers.has(g))f=shared?'#244b4e':'#2f2941';}
     if(marks.has(g))f='#1d4a5e';
-    h+=`<rect x="${X(g)}" y="${Y(g)}" width="100" height="100" fill="${f}"/>`;}
+    h+=`<rect x="${X(g)}" y="${Y(g)}" width="100" height="100" fill="${f}"/>`;
+    if(exP.has(g))h+=`<rect x="${X(g)+4}" y="${Y(g)+4}" width="92" height="92" fill="rgba(255,158,74,.16)" stroke="#ff9e4a" stroke-width="4" stroke-dasharray="10 6"/>`;}
   const SEAL='#8f84b4';
   // ボスの盤だけの決まり（窓・斜めの線）
   W.areas.forEach((A,a)=>{if(!S.lit[a]||!A.ex)return;const x0=A.ox*100,y0=A.oy*100;
@@ -1099,9 +1105,6 @@ function drawBoard(){
     h+=`<rect x="${X(b.g)+6}" y="${Y(b.g)+6}" width="88" height="88" rx="12" fill="#4a3210" stroke="#ffb35c" stroke-width="6"/>
       <path d="M${x} ${y-34}L${x+20} ${y-12}L${x} ${y+10}L${x-20} ${y-12}Z" fill="${ok?'#ffc76a':'#8a6a3a'}"${ok?' class="pulse"':''}/>
       <text x="${x}" y="${y+38}" text-anchor="middle" font-size="27" font-weight="800" fill="${ok?'#ffc76a':'#a8875a'}">ボス</text>`;});
-  // ボスの盤の★
-  if(BV>=0){const g=W.ans;if(!valAt(g))h+=`<rect x="${X(g)+5}" y="${Y(g)+5}" width="90" height="90" fill="none" stroke="#ffb35c" stroke-width="5" stroke-dasharray="10 7"/>`;
-    h+=`<text x="${X(g)+18}" y="${Y(g)+30}" text-anchor="middle" font-size="26" fill="#ffb35c">★</text>`;}
   // 罫線：区域ごとに引く（重なった所は両方の線が重なる）
   let jig='';
   for(const a of litAreas){const A=W.areas[a],G=geo(A);const x0=A.ox*100,y0=A.oy*100,n=A.n;let thin='',thick='';
@@ -1229,7 +1232,15 @@ function showArea(a){logPush('a'+a);const A=MW.areas[a];
   dialog(`<h2>${A.name}</h2><p class="notecap" style="text-align:left">${STORY.ch[PLAN[MW.size].ch[A.chapter]].label}</p><p class="note">${A.intro}</p>${areaRules(a)}<div class="row"><button class="pri" data-a="close">つづける</button></div>`);}
 
 // ---------- ボス：本盤のボスのマスから、別の1枚の盤に入る ----------
-function exPreview(ex){if(!(ex&(EX_DIAG|EX_WIN)))return '';let h='<svg viewBox="-4 -4 98 98" style="display:block;width:96px;height:96px;margin:6px 0">';
+function exPreview(ex){
+  if(ex&(EX_KING|EX_KNIGHT)){const offs=(ex&EX_KING?[[1,1],[1,-1],[-1,1],[-1,-1]]:[]).concat(ex&EX_KNIGHT?KNIGHT:[]);
+    let h='<svg viewBox="-2 -2 94 94" style="display:block;width:96px;height:96px;margin:6px 0;flex:none">';
+    for(let r=0;r<5;r++)for(let c=0;c<5;c++){const t=offs.some(([dy,dx])=>dy===r-2&&dx===c-2),m=r===2&&c===2;
+      h+=`<rect x="${c*18}" y="${r*18}" width="18" height="18" fill="${m?'#6b5420':t?'rgba(255,158,74,.35)':'#241f31'}" stroke="#4a4262" stroke-width="1"/>`;
+      if(m)h+=`<text x="${c*18+9}" y="${r*18+14}" text-anchor="middle" font-size="13" font-weight="700" fill="#ffc76a">5</text>`;
+      else if(t)h+=`<path d="M${c*18+5} ${r*18+5}L${c*18+13} ${r*18+13}M${c*18+13} ${r*18+5}L${c*18+5} ${r*18+13}" stroke="#ff9e4a" stroke-width="2"/>`;}
+    return h+'</svg>';}
+  if(!(ex&(EX_DIAG|EX_WIN)))return '';let h='<svg viewBox="-4 -4 98 98" style="display:block;width:96px;height:96px;margin:6px 0">';
   if(ex&EX_WIN)for(const [r,c] of [[1,1],[1,5],[5,1],[5,5]])h+=`<rect x="${c*10}" y="${r*10}" width="30" height="30" fill="rgba(255,179,92,.25)" stroke="rgba(255,179,92,.8)" stroke-width="1" stroke-dasharray="3 2"/>`;
   for(let i=0;i<=9;i++){const w=i%3?0.4:1.2;h+=`<path d="M${i*10} 0V90M0 ${i*10}H90" stroke="#b3a8d2" stroke-width="${w}" opacity=".7"/>`;}
   if(ex&EX_DIAG)h+='<path d="M0 0L90 90M90 0L0 90" stroke="rgba(255,179,92,.9)" stroke-width="2" stroke-dasharray="4 3"/>';
@@ -1240,8 +1251,8 @@ function bossRuleBox(k){const b=MW.bosses[k],B=BI(k);
 function showBossIntro(k,inside){const b=MW.bosses[k],B=BI(k),miss=bossMissing(k);
   const cap=`<h2>${B.name}</h2><p class="notecap" style="text-align:left">「${MW.areas[b.host].name}」</p>`;
   if(inside){logPush('bi'+k);
-    dialog(`${cap}<p><b>この盤を解いて、★のマスの数字を本盤へ持ち帰る。</b>途中で本盤へ戻っても、続きから再開できる。</p>${bossRuleBox(k)}<div class="row"><button class="pri" data-a="close">はじめる</button></div>`);return;}
-  const head=`<h2>ボス：${B.name}</h2><div style="display:flex;gap:12px;align-items:center">${exPreview(b.ex)||'<svg viewBox="0 0 24 24" style="width:48px;height:48px;flex:none"><path d="M12 3L20 12L12 21L4 12Z" fill="#ffc76a" stroke="#5a3d12" stroke-width="1.5"/></svg>'}<p style="margin:0"><b>このマスの数字は、別の盤を解くと分かる。</b><br>解いて、★の数字をここへ持ち帰る。</p></div>`;
+    dialog(`${cap}<p><b>この盤を解くと、本盤のボスのマスの数字が分かる。</b>途中で本盤へ戻っても、続きから再開できる。</p>${bossRuleBox(k)}<div class="row"><button class="pri" data-a="close">はじめる</button></div>`);return;}
+  const head=`<h2>ボス：${B.name}</h2><div style="display:flex;gap:12px;align-items:center">${exPreview(b.ex)||'<svg viewBox="0 0 24 24" style="width:48px;height:48px;flex:none"><path d="M12 3L20 12L12 21L4 12Z" fill="#ffc76a" stroke="#5a3d12" stroke-width="1.5"/></svg>'}<p style="margin:0"><b>このマスの数字は、別の盤を解くと分かる。</b><br><span style="font-size:13px">その盤だけの決まり：${exRule(b.ex)}</span></p></div>`;
   let tail;
   if(finalRest(k))tail=`<p>まだ暗い区域がある。すべての区域に灯りがともると挑める。</p><div class="row"><button class="pri" data-a="close">もどる</button></div>`;
   else if(miss.length)tail=`<p>まだ読めない印がある：${miss.map(t=>`「${TOOLS[t].name}」（手引きは${toolPlace(t)}）`).join('、')}。そろうと挑める。</p><div class="row"><button class="pri" data-a="close">もどる</button></div>`;
@@ -1268,7 +1279,7 @@ function bossComplete(k){const b=MW.bosses[k],B=BI(k);
   logPush('bo'+k);save();render();
   const fin=b.root===-1;bossRet={k,newly,fin};
   dialog(`<h2>${B.name}を越えた</h2>${got>=0?toolBody(got):''}
-    ${B.open?`<p><b>${B.open}</b></p>`:''}<p>★の数字 <b>${MW.gsol[b.g]}</b> を持って、本盤の「${MW.areas[b.host].name}」に戻ります。</p>
+    ${B.open?`<p><b>${B.open}</b></p>`:''}<p>ボスのマスの数字は <b>${MW.gsol[b.g]}</b>。本盤に戻って入れておきます。</p>
     <div class="row"><button class="pri" data-a="bossret">本盤にもどる</button></div>`);
 }
 function bossReturn(){const r=bossRet;bossRet=null;$('overlay').classList.remove('show');exitBoss();if(!r)return;
@@ -1612,7 +1623,7 @@ function showRules(){
   <p>マスを選んで数字を押します。正しい数字だけが灯り、違っていればミスに数えます。</p>
   <p><b>水色がかったマスは「重なり」</b>。2つの区域に属していて、両方の決まりに従います。小さい区域と重なるマスには、小さいほうの数字しか入りません（6×6と重なれば1〜6）。重なりはブロックの切れ目とずれていることがあります。まだ暗い区域との重なりに数字を入れると、その区域に灯りがともります。</p>
   <p>点線や薄い記号は、まだ読めない印です。<b>きらめくマス</b>を埋めると手引きが手に入り、その印が読めるようになります。</p>
-  <p><b>「ボス」と書いた金色のマス</b>は、押すと別の1枚の9×9の盤に入ります。ボスの盤には、そこだけの決まりがあります。解き終えると★のマスの数字を持って本盤に戻り、ボスのマスにその数字が入ります。ボスは9×9の区域にいて、その数字が無いと区域の残りは埋まりません。章の終わりのボスを越えると、手引きが手に入り、閉ざされていた先の区域が開きます。最後のボス（大灯）は、すべての区域に灯りがともると挑めます。大灯をともし、回廊のマスをすべて埋めたら、最後に光の道を港まで引きます。</p>
+  <p><b>「ボス」と書いた金色のマス</b>は、押すと別の1枚の9×9の盤に入ります。ボスの盤には、そこだけの決まりがあります。解き終えると本盤に戻り、ボスのマスに数字が入ります。ボスは9×9の区域にいて、その数字が無いと区域の残りは埋まりません。章の終わりのボスを越えると、手引きが手に入り、閉ざされていた先の区域が開きます。最後のボス（大灯）は、すべての区域に灯りがともると挑めます。大灯をともし、回廊のマスをすべて埋めたら、最後に光の道を港まで引きます。</p>
   <p><b>候補を書く</b>は、いま見ている区域に、行・列・ブロックと読める印で残る数字をメモします。押すたびに、その区域のメモを書き直します。<b>↶ ↷</b>で一手戻る・進む。<b>ヒント</b>は、いま確定できるマスと、その理由を1つずつ見せます。</p>
   <p>印が無い場所については、何も決まりません（「印が無いから差は1ではない」とは言えません）。</p>`;
   MW.bosses.forEach((b,k)=>{if(!MS.log.includes('bi'+k))return;h+=`<h3>${BI(k).name}の決まり</h3>`+bossRuleBox(k);});
