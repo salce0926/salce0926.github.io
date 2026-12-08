@@ -272,505 +272,140 @@ function checkWinner(b) {
   return null;
 }
 
-// ===== AI =====
-function cpuZombie(b) {
-  const moves = allMovesFor(b, ZOMBIE_TURN);
-  if (!moves.length) return null;
-
-  let sr = null, sc = null;
-  const dogs = [];
-  for (let r = 0; r < ROWS; r++) for (let c = 0; c < COLS; c++) {
-    if (b[r][c] === SHERIFF) { sr = r; sc = c; }
-    if (b[r][c] === DOG) dogs.push([r, c]);
+// ===== AI（先読み探索：αβ法＋反復深化。1手あたり決まった時間だけ読む）=====
+const AI = (() => {
+// 盤: Int8Array(77) 0空 1Z 2D 3S。side 0=ゾンビ手番 1=保安官手番
+const R=7, C=11, N=77, TOWN=6;
+const DIRS=[[-1,-1],[-1,0],[-1,1],[0,-1],[0,1],[1,-1],[1,0],[1,1]];
+function start(){ const b=new Int8Array(N); for(let c=0;c<C;c++)b[c]=1; b[5*C+5]=3; for(const c of [3,4,6,7]) b[5*C+c]=2; return b; }
+function gen(b, side){
+  const m=[];
+  if(side===0){ for(let i=0;i<N-C;i++) if(b[i]===1 && b[i+C]===0) m.push(i*128+i+C); return m; }
+  for(let i=0;i<N;i++){ const p=b[i]; if(p<2) continue; const r=(i/C)|0, c=i%C;
+    for(const [dr,dc] of DIRS){ let nr=r+dr, nc=c+dc;
+      while(nr>=0&&nr<R&&nc>=0&&nc<C){ const j=nr*C+nc, q=b[j];
+        if(p===2){ if(q) break; m.push(i*128+j); }
+        else { if(q===0||q===1) m.push(i*128+j); break; }
+        nr+=dr; nc+=dc; } } }
+  return m;
+}
+// 勝敗: 1=ゾンビ勝ち 2=保安官勝ち 0=続行（着手後に呼ぶ）
+function winner(b){
+  for(let i=TOWN*C;i<N;i++) if(b[i]===1) return 1;
+  let any=false; for(let i=0;i<N-C;i++) if(b[i]===1){ any=true; if(b[i+C]===0) return 0; }
+  return 2; // ゾンビ0体 or 全員動けない
+}
+// ---- Zobrist ----
+const Z=[]; let seed=12345; const rnd=()=>{ seed=(seed*1103515245+12345)&0x7fffffff; return seed; };
+for(let i=0;i<N*4;i++) Z.push([rnd(),rnd()]);
+const ZS=[rnd(),rnd()];
+function hash(b,side){ let h1=0,h2=0; for(let i=0;i<N;i++) if(b[i]){ const z=Z[i*4+b[i]]; h1^=z[0]; h2^=z[1]; } if(side){h1^=ZS[0];h2^=ZS[1];} return [h1,h2]; }
+// ---- 評価（保安官から見て +）----
+const THREAT=[2,6,16,40,110,300,0];
+const DEF={guard:0.15, ic0:3, ic1:1.3, icN:1, cap:60, sAdj:8, gap:40, sCol:2, blocked:3, sNear:6};
+let P=DEF;
+function dogReach(b,i,c,lead){ const r0=(i/C)|0, c0=i%C;
+  for(let tr=lead+1;tr<R;tr++){ const dr=tr-r0, dc=c-c0; if(!(dr===0||dc===0||Math.abs(dr)===Math.abs(dc))) continue;
+    if(dr===0&&dc===0) return true;
+    const sr=Math.sign(dr), sc=Math.sign(dc); let rr=r0+sr, cc=c0+sc, ok=true;
+    while(rr!==tr||cc!==c){ if(b[rr*C+cc]){ok=false;break;} rr+=sr; cc+=sc; }
+    if(ok && b[tr*C+c]===0) return true; }
+  return false; }
+function evalS(b){
+  let s=0, nz=0, si=-1; for(let i=0;i<N;i++) if(b[i]===3) si=i;
+  const sr=(si/C)|0, sc=si%C;
+  let frontRow=0;
+  for(let c=0;c<C;c++){
+    let lead=-1; for(let r=TOWN-1;r>=0;r--) if(b[r*C+c]===1){ lead=r; break; }
+    for(let r=0;r<TOWN;r++) if(b[r*C+c]===1){ nz++; if(b[(r+1)*C+c]!==0) s+=P.blocked; }
+    if(lead<0) continue;
+    if(lead>frontRow) frontRow=lead;
+    let guard=false; for(let r=lead+1;r<R;r++) if(b[r*C+c]>=2){ guard=true; break; }
+    if(guard) { s-=THREAT[lead]*P.guard; continue; }
+    let reach=0; const steps=TOWN-lead;
+    if(si>=0){ for(let k=1;k<=steps;k++){ if(Math.max(Math.abs(sr-(lead+k)),Math.abs(sc-c))<=k){ reach++; break; } } }
+    for(let i=0;i<N;i++) if(b[i]===2 && dogReach(b,i,c,lead)) reach++;
+    s -= THREAT[lead] * (reach===0 ? P.ic0 : reach===1 ? P.ic1 : P.icN);
   }
-
-  const cheb = ([ar, ac], [br, bc]) => Math.max(Math.abs(ar-br), Math.abs(ac-bc));
-  const defenders = (sr !== null ? [[sr, sc]] : []).concat(dogs);
-
-  function interceptorCountCur(nr, nc) {
-    const steps = TOWN_ROW - nr;
-    if (steps <= 0) return 0;
-    let cnt = 0;
-    for (const [dr, dc] of defenders) {
-      for (let k = 1; k <= steps; k++) {
-        if (cheb([dr, dc], [nr + k, nc]) <= k) { cnt++; break; }
-      }
-    }
-    return cnt;
+  // 保安官: 隣接ゾンビ（取れる）と、前線より奥に入り込みすぎない
+  if(si>=0){
+    for(let dr=-1;dr<=1;dr++)for(let dc=-1;dc<=1;dc++){ const r=sr+dr,c=sc+dc; if((dr||dc)&&r>=0&&r<R&&c>=0&&c<C&&b[r*C+c]===1) s+=P.sAdj*(r+1)/3; }
+    const gap=Math.max(0, frontRow - 1 - sr); s -= gap*P.gap;
+    s -= Math.abs(sc-5)*P.sCol;
+    // 止められているゾンビ（犬で塞いだ列）への近さ：捕まえて犬を解放できる
+    let md=9; for(let i=0;i<N-C;i++) if(b[i]===1 && b[i+C]===2){ const d=Math.max(Math.abs(((i/C)|0)-sr),Math.abs(i%C-sc)); if(d<md) md=d; }
+    if(md<9) s -= md*P.sNear;
   }
-
-  // 1. 即勝ち手チェック: このターンに ic=0 になる手
-  const ic0moves = moves.filter(([, [nr, nc]]) => interceptorCountCur(nr, nc) === 0);
-  if (ic0moves.length) {
-    ic0moves.sort(([, [ar]], [, [br]]) => br - ar);
-    return ic0moves[0];
+  s += (11-nz)*P.cap;
+  return s;
+}
+// ---- 探索 ----
+const TT=new Map(); const MATE=1e6;
+let nodes=0, deadline=0, stop=false;
+function search(b, side, depth, alpha, beta, ply){
+  if((++nodes & 2047)===0 && Date.now()>deadline) stop=true;
+  if(stop) return 0;
+  const [h1,h2]=hash(b,side); const key=h1*2+ (h2&1) + ':' + h2;
+  const e=TT.get(key); let best=-1;
+  if(e && e.d>=depth){ if(e.f===0) return e.v; if(e.f===1 && e.v>=beta) return e.v; if(e.f===2 && e.v<=alpha) return e.v; }
+  if(depth<=0){ const v=evalS(b); return side===1? v : -v; }
+  let ms=gen(b,side);
+  if(!ms.length){ const v=evalS(b); return side===1? v : -v; }
+  if(e && e.m>=0){ const k=ms.indexOf(e.m); if(k>0){ ms.splice(k,1); ms.unshift(e.m);} }
+  // 簡易オーダリング: 捕獲・前進優先
+  if(side===1){ const sc=ms.map(m=> (b[m&127]===1?1000:0)); const idx=ms.map((_,i)=>i).sort((x,y)=>sc[y]-sc[x]); if(!(e&&e.m>=0)) ms=idx.map(i=>ms[i]); }
+  else if(!(e&&e.m>=0)) ms.sort((x,y)=>(y&127)-(x&127));
+  const a0=alpha; let bestV=-Infinity;
+  for(const m of ms){ const f=m>>7, t=m&127; const cap=b[t];
+    b[t]=b[f]; b[f]=0;
+    const w=winner(b); let v;
+    if(w){ v = ((w===2)===(side===1)) ? MATE-ply : -(MATE-ply); }
+    else v=-search(b,1-side,depth-1,-beta,-alpha,ply+1);
+    b[f]=b[t]; b[t]=cap;
+    if(stop) return 0;
+    if(v>bestV){ bestV=v; best=m; }
+    if(v>alpha) alpha=v;
+    if(alpha>=beta) break;
   }
-
-  // 2. 1手先読み: ゾンビ手→保安官最善応手後の盤面評価
-  function scoreAfterSheriff(move) {
-    let nb = applyMove(b, move[0], move[1]);
-    const smv = cpuSheriff(nb);
-    if (smv) nb = applyMove(nb, smv[0], smv[1]);
-
-    const nd = [], nz = [];
-    for (let r = 0; r < ROWS; r++) for (let c = 0; c < COLS; c++) {
-      if (nb[r][c] === ZOMBIE) nz.push([r, c]);
-      else if (nb[r][c] === DOG || nb[r][c] === SHERIFF) nd.push([r, c]);
-    }
-
-    if (!nz.length) return -200000;
-
-    let score = 0;
-    for (const [nzr, nzc] of nz) {
-      if (nzr === TOWN_ROW) return 200000;
-      const steps = TOWN_ROW - nzr;
-      const ic = nd.filter(([dr, dc]) =>
-        Array.from({length: steps}, (_, i) => i + 1)
-          .some(k => cheb([dr, dc], [nzr + k, nzc]) <= k)
-      ).length;
-      if (ic === 0) score += 8000;
-      else if (ic === 1) score += 2000;
-      score += nzr * 150;
-    }
-    score += Math.random() * 60;
-    return score;
+  TT.set(key,{d:depth,v:bestV,f: bestV<=a0?2: bestV>=beta?1:0, m:best});
+  return bestV;
+}
+function think(b, side, ms=1000, prm=null, maxD=40){
+  P = prm ? {...DEF, ...prm} : DEF; TT.clear();
+  deadline=Date.now()+ms; stop=false; nodes=0; if(TT.size>2e6) TT.clear();
+  let bestM=gen(b,side)[0], bestV=0, dd=0;
+  for(let d=1; d<=maxD; d++){
+    let alpha=-Infinity, beta=Infinity, cur=null, curV=-Infinity;
+    let ms=gen(b,side); const k=ms.indexOf(bestM); if(k>0){ms.splice(k,1);ms.unshift(bestM);}
+    for(const m of ms){ const f=m>>7,t=m&127,cap=b[t]; b[t]=b[f]; b[f]=0;
+      const w=winner(b); let v= w ? (((w===2)===(side===1))?MATE:-MATE) : -search(b,1-side,d-1,-beta,-alpha,1);
+      b[f]=b[t]; b[t]=cap; if(stop) break;
+      if(v>curV){curV=v;cur=m;} if(v>alpha) alpha=v; }
+    if(stop) break;
+    bestM=cur; bestV=curV; dd=d;
+    if(Math.abs(curV)>MATE-1000) break;
   }
-
-  moves.sort((a, b) => scoreAfterSheriff(b) - scoreAfterSheriff(a));
-  return moves[0];
+  return {m:bestM, v:bestV, d:dd, nodes};
 }
 
-function interceptSteps(fr, fc, zr, zc) {
-  return Math.max(Math.abs(fr - (zr+1)), Math.abs(fc - zc));
+return { think, gen };
+})();
+
+function toAIBoard(b) {
+  const a = new Int8Array(ROWS * COLS);
+  for (let r = 0; r < ROWS; r++) for (let c = 0; c < COLS; c++)
+    a[r * COLS + c] = b[r][c] === ZOMBIE ? 1 : b[r][c] === DOG ? 2 : b[r][c] === SHERIFF ? 3 : 0;
+  return a;
 }
-
-function zombieThreat(b, zr, zc, sr, sc, dogs) {
-  const s2w = TOWN_ROW - zr;
-  if (s2w <= 0) return 99999;
-  const defs = (sr !== null ? [[sr,sc]] : []).concat(dogs);
-  if (!defs.length) return s2w * 200;
-  const mi = Math.min(...defs.map(([dr,dc]) => interceptSteps(dr,dc,zr,zc)));
-  return mi >= s2w ? (s2w+1)*150 + s2w*10 : zr*8;
+function cpuThink(b, side) {
+  const a = toAIBoard(b);
+  if (!AI.gen(a, side).length) return null;
+  const m = AI.think(a, side, mode === 'cvc' ? 700 : 1000).m;
+  const f = m >> 7, t = m & 127;
+  return [[Math.floor(f / COLS), f % COLS], [Math.floor(t / COLS), t % COLS]];
 }
-
-function evalPos(b) {
-  const zombies = [];
-  for (let r = 0; r < ROWS; r++) for (let c = 0; c < COLS; c++) if (b[r][c] === ZOMBIE) zombies.push([r,c]);
-  if (!zombies.length) return 100000;
-  for (const [r,c] of zombies) if (r === TOWN_ROW) return -100000;
-  let sr=null, sc=null; const dogs=[];
-  for (let r = 0; r < ROWS; r++) for (let c = 0; c < COLS; c++) {
-    if (b[r][c] === SHERIFF) { sr=r; sc=c; }
-    else if (b[r][c] === DOG) dogs.push([r,c]);
-  }
-  let score = (11 - zombies.length) * 300;
-  for (const [zr,zc] of zombies) {
-    const blocked = zr+1 < ROWS && (b[zr+1][zc] === DOG || b[zr+1][zc] === SHERIFF);
-    score += blocked ? 120 : -zombieThreat(b, zr, zc, sr, sc, dogs);
-  }
-  // 保安官の中央化ボーナス: col 5・row 3付近にいるほど得点
-  if (sr !== null) {
-    score += Math.max(0, 3 - Math.abs(sc - 5)) * 15;
-    score += Math.max(0, 2 - Math.abs(sr - 3)) * 10;
-  }
-  return score;
-}
-
-function cpuSheriff(b) {
-  const allMoves = allMovesFor(b, SHERIFF_TURN);
-  if (!allMoves.length) return null;
-
-  const zombies = [];
-  for (let r = 0; r < ROWS; r++) for (let c = 0; c < COLS; c++) if (b[r][c] === ZOMBIE) zombies.push([r,c]);
-  if (!zombies.length) return null;
-
-  let sr=null, sc=null;
-  const dogs = [];
-  for (let r = 0; r < ROWS; r++) for (let c = 0; c < COLS; c++) {
-    if (b[r][c] === SHERIFF) { sr=r; sc=c; }
-    else if (b[r][c] === DOG) dogs.push([r,c]);
-  }
-
-  const cheb = ([ar,ac], [br,bc]) => Math.max(Math.abs(ar-br), Math.abs(ac-bc));
-  const defenders = (sr!==null ? [[sr,sc]] : []).concat(dogs);
-
-  const blockingDogs = new Set();
-  for (const [zr,zc] of zombies) {
-    if (zr+1 < ROWS && b[zr+1][zc] === DOG) blockingDogs.add(`${zr+1},${zc}`);
-  }
-
-  function interceptorCount(zr, zc) {
-    const steps = TOWN_ROW - zr;
-    if (steps <= 0) return 0;
-    let count = 0;
-    for (const [dr,dc] of defenders) {
-      for (let k = 1; k <= steps; k++) {
-        if (cheb([dr,dc],[zr+k,zc]) <= k) { count++; break; }
-      }
-    }
-    return count;
-  }
-
-  function sheriffCanCatch(zr, zc) {
-    if (sr === null) return false;
-    const steps = TOWN_ROW - zr;
-    for (let k = 1; k <= steps; k++) {
-      if (cheb([sr,sc], [zr+k, zc]) <= k) return true;
-    }
-    return false;
-  }
-
-  function noOneCanStop(zr, zc) {
-    if (zr+1 < ROWS && (b[zr+1][zc]===DOG || b[zr+1][zc]===SHERIFF)) return false;
-    const steps = TOWN_ROW - zr;
-    for (const [dr,dc] of defenders) {
-      for (let k = 1; k <= steps; k++) {
-        if (cheb([dr,dc],[zr+k,zc]) <= k) return false;
-      }
-    }
-    return true;
-  }
-
-  // 犬をゾンビ(zr,zc)前にデプロイする最善手。なければnull。
-  function deployDog(zr, zc, useBlocking=false) {
-    const bp = [zr+1, zc];
-    if (bp[0] >= ROWS || b[bp[0]][bp[1]] !== EMPTY) return null;
-    const cands = dogs.filter(d => useBlocking || !blockingDogs.has(`${d[0]},${d[1]}`));
-    cands.sort((a,x) => cheb(a,bp)-cheb(x,bp));
-
-    function dangerIfMoved(dr, dc) {
-      let count = 0;
-      for (const [zr2,zc2] of zombies) {
-        if (zr2===zr && zc2===zc) continue;
-        if (zr2+1 < ROWS && (b[zr2+1][zc2]===DOG || b[zr2+1][zc2]===SHERIFF)) continue;
-        const steps2 = TOWN_ROW - zr2;
-        if (steps2 <= 0) continue;
-        let canStop = false;
-        for (let k=1; k<=steps2; k++) { if (cheb([dr,dc],[zr2+k,zc2])<=k) { canStop=true; break; } }
-        if (!canStop) continue;
-        const othersCanStop = defenders.some(([dr2,dc2]) =>
-          (dr2!==dr || dc2!==dc) &&
-          Array.from({length: steps2}, (_,i) => i+1).some(k => cheb([dr2,dc2],[zr2+k,zc2])<=k)
-        );
-        if (!othersCanStop) count++;
-      }
-      return count;
-    }
-
-    cands.sort((a,x) => (dangerIfMoved(...a) - dangerIfMoved(...x)) || (cheb(a,bp) - cheb(x,bp)));
-    // フェーズ1: 直接ブロック（危険増加が少ない犬を優先）
-    for (const [dr,dc] of cands) {
-      const dm = getMoves(b, dr, dc);
-      if (dm.some(([r,c]) => r===bp[0]&&c===bp[1])) return [[dr,dc],bp];
-    }
-    // フェーズ2: fallback
-    for (const [dr,dc] of cands) {
-      const dm = getMoves(b, dr, dc);
-      if (dm.length) {
-        const ct = [TOWN_ROW, zc];
-        dm.sort((a,x) => (cheb(a,ct)*100+Math.abs(a[1]-zc))-(cheb(x,ct)*100+Math.abs(x[1]-zc)));
-        return [[dr,dc], dm[0]];
-      }
-    }
-    return null;
-  }
-
-  const sortedZ = [...zombies].sort((a,x) => x[0]-a[0]);
-
-  // 1. 即負け防止 (row5)
-  for (const [zr,zc] of sortedZ) {
-    if (zr < TOWN_ROW-1) break;
-    if (sr!==null && getMoves(b,sr,sc).some(([r,c]) => r===zr&&c===zc)) return [[sr,sc],[zr,zc]];
-    const block = [TOWN_ROW, zc];
-    for (const [dr,dc] of [...dogs].sort((a,x) => cheb(a,block)-cheb(x,block))) {
-      if (getMoves(b,dr,dc).some(([r,c]) => r===block[0]&&c===block[1])) return [[dr,dc],block];
-    }
-    if (sr!==null && getMoves(b,sr,sc).some(([r,c]) => r===block[0]&&c===block[1])) return [[sr,sc],block];
-  }
-
-  // 1.5. 2手後にic=0になるゾンビ(row>=2) → Step2より優先して犬を直接展開
-  for (const [zr2,zc2] of [...zombies].sort((a,x) => x[0]-a[0])) {
-    if (zr2 < 2) break;
-    if (zr2+1 < ROWS && (b[zr2+1][zc2]===DOG || b[zr2+1][zc2]===SHERIFF)) continue;
-    if (noOneCanStop(zr2, zc2)) continue;
-    if (interceptorCount(zr2+1, zc2) === 0) continue; // Step3で処理
-    if (zr2+2 > TOWN_ROW) continue;
-    if (interceptorCount(zr2+2, zc2) !== 0) continue; // 2手後もic>0なら不急
-    // パターンA: bp15=(zr2+1, zc2)に直接ブロック
-    const bp15 = [zr2+1, zc2];
-    const freeDogs15 = dogs.filter(d => !blockingDogs.has(`${d[0]},${d[1]}`));
-    if (bp15[0] < ROWS && b[bp15[0]][bp15[1]] === EMPTY) {
-      for (const [dr15,dc15] of [...freeDogs15].sort((a,x) => cheb(a,bp15)-cheb(x,bp15))) {
-        if (getMoves(b,dr15,dc15).some(([r,c]) => r===bp15[0]&&c===bp15[1])) return [[dr15,dc15],bp15];
-      }
-    }
-    // パターンB: deploy_dog(zr2+1, zc2) で(zr2+2,zc2)をブロック
-    const mv15 = deployDog(zr2+1, zc2, false);
-    if (mv15) return mv15;
-  }
-
-  // 2. 保安官が隣接ゾンビを即捕縛
-  if (sr!==null) {
-    const caps = getMoves(b,sr,sc).filter(([r,c]) => b[r][c]===ZOMBIE);
-    if (caps.length) {
-      caps.sort((a,x) => x[0]-a[0]);
-      const [tr,tc] = caps[0];
-      const targetIsPinned = tr+1 < ROWS && (b[tr+1][tc]===DOG || b[tr+1][tc]===SHERIFF);
-      if (targetIsPinned) {
-        // ピン済みゾンビ捕縛より、ic=0緊急事態（犬展開）を優先
-        const hasIc0 = zombies.some(([zr,zc]) =>
-          zr >= 1
-          && !(zr+1 < ROWS && (b[zr+1][zc]===DOG || b[zr+1][zc]===SHERIFF))
-          && noOneCanStop(zr, zc)
-        );
-        if (!hasIc0) return [[sr,sc], caps[0]];
-        // ic=0がある場合はスキップ → step 3で犬を展開
-      } else {
-        return [[sr,sc], caps[0]];
-      }
-    }
-  }
-
-  // 3. ic=0（誰も止められない）ゾンビへ緊急対応 (row >= 1)
-  const critical = zombies.filter(([zr,zc]) =>
-    zr >= 1
-    && !(zr+1 < ROWS && (b[zr+1][zc]===DOG || b[zr+1][zc]===SHERIFF))
-    && noOneCanStop(zr, zc)
-  ).sort((a,x) => x[0]-a[0]);
-
-  for (const [zr,zc] of critical) {
-    const mv = deployDog(zr, zc, false);
-    if (mv) return mv;
-    const bp = [zr+1, zc];
-    if (sr!==null && getMoves(b,sr,sc).some(([r,c]) => r===bp[0]&&c===bp[1])) return [[sr,sc],bp];
-    const mv2 = deployDog(zr, zc, true);
-    if (mv2) return mv2;
-  }
-
-  // 4. 保安官だけが阻止役のゾンビ → 犬に交代させて保安官を解放
-  if (sr!==null) {
-    const freeDogs = dogs.filter(d => !blockingDogs.has(`${d[0]},${d[1]}`));
-    const sheriffOnly = zombies.filter(([zr,zc]) =>
-      zr >= 1
-      && !(zr+1 < ROWS && (b[zr+1][zc]===DOG || b[zr+1][zc]===SHERIFF))
-      && sheriffCanCatch(zr, zc)
-      && interceptorCount(zr, zc) === 1
-    ).sort((a,x) => x[0]-a[0]);
-    for (const [zr,zc] of sheriffOnly) {
-      const bp = [zr+1, zc];
-      if (bp[0] >= ROWS || b[bp[0]][bp[1]] !== EMPTY) continue;
-      for (const [dr,dc] of [...freeDogs].sort((a,x) => cheb(a,bp)-cheb(x,bp))) {
-        const dm = getMoves(b, dr, dc);
-        if (dm.some(([r,c]) => r===bp[0]&&c===bp[1])) return [[dr,dc],bp];
-        if (dm.length) {
-          const ct = [TOWN_ROW, zc];
-          dm.sort((a,x) => (cheb(a,ct)*100+Math.abs(a[1]-zc))-(cheb(x,ct)*100+Math.abs(x[1]-zc)));
-          return [[dr,dc], dm[0]];
-        }
-      }
-    }
-  }
-
-  // 3.5. 次に前進するとic=0になるゾンビ → 先手でデプロイ（row>=2では2手先も検知）
-  const predictedFree = zombies.filter(([zr,zc]) =>
-    zr < TOWN_ROW - 1
-    && b[zr+1][zc] === EMPTY
-    && !noOneCanStop(zr, zc)
-    && (interceptorCount(zr+1, zc) === 0
-        || (zr >= 2 && zr+2 <= TOWN_ROW && interceptorCount(zr+2, zc) === 0))
-  ).sort((a,x) => x[0]-a[0]);
-
-  for (const [zr,zc] of predictedFree) {
-    const mv = deployDog(zr+1, zc, false);
-    if (mv) return mv;
-    const freeDogs2 = dogs.filter(d => !blockingDogs.has(`${d[0]},${d[1]}`));
-    const ct = [TOWN_ROW, zc];
-    for (const [dr,dc] of [...freeDogs2].sort((a,x) => cheb(a,ct)-cheb(x,ct))) {
-      const dm = getMoves(b, dr, dc);
-      if (dm.length) {
-        dm.sort((a,x) => (cheb(a,ct)*100+Math.abs(a[1]-zc))-(cheb(x,ct)*100+Math.abs(x[1]-zc)));
-        return [[dr,dc], dm[0]];
-      }
-    }
-  }
-
-  // 3.6. エッジ列早期警戒: col<=1 or col>=9でrow>=2かつic<=1 → 直接前をブロック
-  const edgeWarnings = zombies.filter(([zr,zc]) =>
-    zr >= 2
-    && (zc <= 1 || zc >= 9)
-    && !(zr+1 < ROWS && (b[zr+1][zc]===DOG || b[zr+1][zc]===SHERIFF))
-    && !noOneCanStop(zr, zc)
-    && interceptorCount(zr, zc) <= 1
-  ).sort((a,x) => x[0]-a[0]);
-  for (const [zr,zc] of edgeWarnings) {
-    const mv = deployDog(zr, zc, false) || deployDog(zr, zc, true);
-    if (mv) return mv;
-  }
-
-  // 4.5. 犬の過負荷検出: 1頭の犬が複数ゾンビの唯一阻止役 → バックアップ展開
-  const dogSoleCoverage = new Map();
-  for (const [zr,zc] of zombies) {
-    if (zr >= 1 && !(zr+1 < ROWS && (b[zr+1][zc]===DOG || b[zr+1][zc]===SHERIFF))) {
-      const steps = TOWN_ROW - zr;
-      let sole = null, ic = 0;
-      for (const [dr,dc] of defenders) {
-        for (let k = 1; k <= steps; k++) {
-          if (cheb([dr,dc],[zr+k,zc]) <= k) { ic++; sole = `${dr},${dc}`; break; }
-        }
-      }
-      if (ic === 1 && sole && dogs.some(([r,c]) => `${r},${c}` === sole)) {
-        if (!dogSoleCoverage.has(sole)) dogSoleCoverage.set(sole, []);
-        dogSoleCoverage.get(sole).push([zr,zc]);
-      }
-    }
-  }
-  for (const [, covered] of dogSoleCoverage) {
-    if (covered.length >= 2) {
-      covered.sort((a,x) => x[0]-a[0]);
-      for (const [zr,zc] of covered.slice(1)) {
-        const mv = deployDog(zr, zc, false);
-        if (mv) return mv;
-      }
-    }
-  }
-
-  // 5. 自由な犬を前進ゾンビへ展開（保安官が届く場合も直接ブロックなら優先）
-  const unblockedAdv = zombies.filter(([zr,zc]) =>
-    zr >= 2
-    && !(zr+1 < ROWS && (b[zr+1][zc]===DOG || b[zr+1][zc]===SHERIFF))
-  ).sort((a,x) => x[0]-a[0]);
-
-  const freeDogList = dogs.filter(d => !blockingDogs.has(`${d[0]},${d[1]}`));
-
-  for (const [zr,zc] of unblockedAdv) {
-    const bp = [zr+1, zc];
-    if (bp[0] >= ROWS || b[bp[0]][bp[1]] !== EMPTY) continue;
-    const cands = [...freeDogList].sort((a,x) => cheb(a,bp)-cheb(x,bp));
-    for (const [dr,dc] of cands) {
-      const dm = getMoves(b, dr, dc);
-      if (dm.some(([r,c]) => r===bp[0]&&c===bp[1])) return [[dr,dc], bp];
-      // 保安官が届かないゾンビのみ、近づく移動も許可
-      if (dm.length && !sheriffCanCatch(zr, zc)) {
-        const ct = [TOWN_ROW, zc];
-        dm.sort((a,x) => (cheb(a,ct)*100+Math.abs(a[1]-zc))-(cheb(x,ct)*100+Math.abs(x[1]-zc)));
-        return [[dr,dc], dm[0]];
-      }
-    }
-  }
-
-  // 6. 真の危機 → ブロック中の犬も使う
-  for (const [zr,zc] of unblockedAdv) {
-    if (!noOneCanStop(zr, zc)) continue;
-    const mv = deployDog(zr, zc, true);
-    if (mv) return mv;
-  }
-
-  // 6.5. 手の空いた犬で前進ゾンビを直接ブロック（保安官を捕縛に専念させる）
-  const freeDogsNow = dogs.filter(d => !blockingDogs.has(`${d[0]},${d[1]}`));
-  if (freeDogsNow.length && sr !== null) {
-    const nearbyPinned = zombies.filter(([zr,zc]) =>
-      zr+1 < ROWS && b[zr+1][zc] === DOG && cheb([sr,sc],[zr,zc]) <= 2
-    );
-    if (nearbyPinned.length) {
-      const sheriffAdv = zombies.filter(([zr,zc]) =>
-        zr >= 2
-        && !(zr+1 < ROWS && (b[zr+1][zc]===DOG || b[zr+1][zc]===SHERIFF))
-        && sheriffCanCatch(zr, zc)
-        && interceptorCount(zr, zc) <= 1
-      ).sort((a,x) => x[0]-a[0]);
-      for (const [zr,zc] of sheriffAdv) {
-        const bp = [zr+1, zc];
-        if (bp[0] >= ROWS || b[bp[0]][bp[1]] !== EMPTY) continue;
-        for (const [dr,dc] of [...freeDogsNow].sort((a,x) => cheb(a,bp)-cheb(x,bp))) {
-          const dm = getMoves(b, dr, dc);
-          if (dm.some(([r,c]) => r===bp[0]&&c===bp[1])) return [[dr,dc], bp];
-        }
-      }
-    }
-  }
-
-  // 7. 保安官: ゾンビを捕縛しに前進
-  if (sr!==null) {
-    const pinned = zombies.filter(([zr,zc]) => zr+1 < ROWS && b[zr+1][zc]===DOG);
-    const advHuntable = zombies.filter(([zr,zc]) =>
-      zr > 0
-      && !(zr+1 < ROWS && (b[zr+1][zc]===DOG || b[zr+1][zc]===SHERIFF))
-      && sheriffCanCatch(zr, zc)
-    );
-    // 保安官がrow<=1にいる場合はrow0追跡を止めて中央へ戻す
-    const row0Huntable = sr > 1
-      ? zombies.filter(([zr,zc]) => zr===0 && sheriffCanCatch(zr, zc))
-      : [];
-
-    // 前進中ゾンビを緊急度で分類:
-    // urgent = ic<=1 かつ 自由な犬が直接ブロックできない → 保安官が唯一の頼り → ピン済みより優先
-    const freeDogsStep7 = dogs.filter(d => !blockingDogs.has(`${d[0]},${d[1]}`));
-    const urgentAdv = [], deferredAdv = [];
-    for (const [zr,zc] of advHuntable) {
-      if (interceptorCount(zr, zc) <= 1) {
-        const bp = [zr+1, zc];
-        const dogCanBlock = bp[0] < ROWS && b[bp[0]][bp[1]] === EMPTY
-          && freeDogsStep7.some(([dr,dc]) => getMoves(b,dr,dc).some(([r,c]) => r===bp[0]&&c===bp[1]));
-        if (!dogCanBlock) urgentAdv.push([zr,zc]);
-        else deferredAdv.push([zr,zc]);
-      } else {
-        deferredAdv.push([zr,zc]);
-      }
-    }
-
-    const huntList = [
-      ...urgentAdv.sort((a,x) => x[0]-a[0] || cheb([sr,sc],a)-cheb([sr,sc],x)),
-      ...pinned.sort((a,x) => x[0]-a[0] || cheb([sr,sc],a)-cheb([sr,sc],x)),
-      ...deferredAdv.sort((a,x) => x[0]-a[0] || cheb([sr,sc],a)-cheb([sr,sc],x)),
-      ...row0Huntable.sort((a,x) => cheb([sr,sc],a)-cheb([sr,sc],x))
-    ];
-    if (huntList.length) {
-      const [tzr,tzc] = huntList[0];
-      const sm = getMoves(b, sr, sc);
-      if (sm.length) {
-        sm.sort((a,x) => (cheb(a,[tzr,tzc])*100+Math.abs(a[0]-tzr))-(cheb(x,[tzr,tzc])*100+Math.abs(x[0]-tzr)));
-        return [[sr,sc], sm[0]];
-      }
-    }
-  }
-
-  // 8. フォールバック: カバレッジスコアで最善手
-  function coverageScore(move) {
-    const nb = applyMove(b, move[0], move[1]);
-    const nd = [], nz = [];
-    for (let r = 0; r < ROWS; r++) for (let c = 0; c < COLS; c++) {
-      if (nb[r][c] === ZOMBIE) nz.push([r,c]);
-      else if (nb[r][c] === DOG || nb[r][c] === SHERIFF) nd.push([r,c]);
-    }
-    let u0 = 0, u1 = 0, u0pred = 0;
-    for (const [zr,zc] of nz) {
-      const steps = TOWN_ROW - zr;
-      if (steps <= 0) continue;
-      let ic = 0;
-      for (const [dr,dc] of nd) {
-        for (let k = 1; k <= steps; k++) {
-          if (cheb([dr,dc],[zr+k,zc]) <= k) { ic++; break; }
-        }
-      }
-      if (ic === 0) u0++; else if (ic === 1) u1++;
-      // 前進するとic=0になる（予測脅威）
-      if (ic > 0 && zr+1 < ROWS && nb[zr+1][zc] === EMPTY) {
-        const steps2 = TOWN_ROW - (zr+1);
-        if (steps2 > 0) {
-          let ic2 = 0;
-          for (const [dr,dc] of nd) {
-            for (let k = 1; k <= steps2; k++) {
-              if (cheb([dr,dc],[zr+1+k,zc]) <= k) { ic2++; break; }
-            }
-          }
-          if (ic2 === 0) u0pred++;
-        }
-      }
-    }
-    return -u0*10000 - u1*1000 - u0pred*3000 + evalPos(nb);
-  }
-  return allMoves.sort((a,x) => coverageScore(x) - coverageScore(a))[0];
-}
+function cpuZombie(b)  { return cpuThink(b, 0); }
+function cpuSheriff(b) { return cpuThink(b, 1); }
 
 // ===== UI =====
 function setMode(m) {
