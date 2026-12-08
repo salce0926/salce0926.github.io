@@ -269,6 +269,11 @@
 </div>
 
 <script src="script.js"></script>
+<script>
+    // ホーム画面から開いたとき、電波がなくても全部のゲームを遊べるようにする
+    if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost'))
+        navigator.serviceWorker.register('/sw.js').catch(function () {});
+</script>
 
 </body>
 </html>
