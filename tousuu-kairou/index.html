@@ -1061,7 +1061,7 @@ function drawBoard(){
   let h='';
   // 斜めのとなり・桂馬の盤：選んだマスと同じ数字を置けない相手（行・列・ブロックとは別の色で）
   const exP=new Set();
-  if(sel>=0)for(const a of W.cellAreas[sel]){const A=W.areas[a];if(!(A.ex&(EX_KING|EX_KNIGHT)))continue;
+  if(sel>=0&&!(S.hint>=0))for(const a of W.cellAreas[sel]){const A=W.areas[a];if(!(A.ex&(EX_KING|EX_KNIGHT)))continue;
     const c=localOf(W,a,sel),r=c/A.n|0,q=c%A.n;
     for(const [dy,dx] of (A.ex&EX_KING?[[1,1],[1,-1],[-1,1],[-1,-1]]:[]).concat(A.ex&EX_KNIGHT?KNIGHT:[])){const rr=r+dy,cc=q+dx;if(rr>=0&&cc>=0&&rr<A.n&&cc<A.n)exP.add(A.g[rr*A.n+cc]);}}
   // マスの地
@@ -1433,7 +1433,7 @@ function explainSolve(room,T,level,known,lock){
         case T_THERMO:for(let i=0;i+1<cl.cells.length;i++){
           ch=revise(cl.cells[i],cl.cells[i+1],SUP_GT,cl)||ch;ch=revise(cl.cells[i+1],cl.cells[i],SUP_LT,cl)||ch;}break;
         case T_CAGE:ch=cage(cl)||ch;break;
-        default:for(const [x,m,q] of clueSupport(cl,cand,val,level)){if(val[x]||!m)continue;for(let d=1;d<=9;d++)if(!(m>>(d-1)&1))ch=elim(x,d,{k:'clue',cl,q})||ch;}
+        default:{const snap=cl.t===T_SKY?{c:cl.cells.map(y=>cand[y]),v:cl.cells.map(y=>val[y])}:null;for(const [x,m,q] of clueSupport(cl,cand,val,level)){if(val[x]||!m)continue;for(let d=1;d<=9;d++)if(!(m>>(d-1)&1))ch=elim(x,d,{k:'clue',cl,q,snap})||ch;}}
       }
     }
     return ch;
@@ -1510,7 +1510,7 @@ function reasonLines(c,ds,ctx,marks,drill,prefix){
   for(const d of ds){const r=ctx.rs[c][d];if(!r)continue;
     if(r.k==='peer'){peerD.push(d);marks.add(r.by);continue;}
     if(r.k==='dom'){domD.push(d);domM=r.m;continue;}
-    const key=r.k==='clue'?('c'+ctx.clueIdx(r.cl)+'_'+(r.other??'')+'_'+(r.q??'')):(r.k+(r.cells||[]).join(','));
+    const key=r.k==='clue'?('c'+ctx.clueIdx(r.cl)+'_'+(r.other??'')+'_'+(r.q??'')+(r.snap?'_'+r.snap.c.join(',')+'/'+r.snap.v.join(','):'')):(r.k+(r.cells||[]).join(','));
     if(!groups.has(key))groups.set(key,{r,ds:[]});groups.get(key).ds.push(d);}
   const P=prefix||'';
   if(domD.length)lines.push(`${P}${domD.length>1?`${domD[0]}〜${domD[domD.length-1]}`:domD[0]}は、${domM}×${domM}の区域と重なっているマスなので入らない。`);
@@ -1542,14 +1542,14 @@ function reasonLines(c,ds,ctx,marks,drill,prefix){
       case T_ARROW:[cl.c].concat(cl.cells).forEach(x=>{if(x!==c){marks.add(x);if(!ctx.val[x])drill.add(x);}});
         lines.push(`${P}しるべ矢で、矢の上の合計が丸の数字になる。ほかのマスの候補と組み合わせても合わないので、${digs(g)}は入らない。`);break;
       case T_FAR:{const i=cl.cells.indexOf(c);const ns=[cl.cells[i-1],cl.cells[i+1]].filter(x=>x!==undefined);ns.forEach(x=>{marks.add(x);if(!ctx.val[x])drill.add(x);});
-        lines.push(`${P}へだて糸で、隣とは5以上ちがう。隣${ns.map(x=>ctx.val[x]?`の${ctx.val[x]}`:`に入りうる${digs(maskList(ctx.cand[x]))}`).join('、')}と比べると、${digs(g)}は入らない。`);break;}
+        lines.push(`${P}へだて糸で、隣とは5以上ちがう。${ns.map(x=>ctx.val[x]?`隣の${ctx.val[x]}`:`隣に入りうる${digs(maskList(ctx.cand[x]))}`).join('、')}と比べると、${digs(g)}は入らない。`);break;}
       case T_ZIP:cl.cells.forEach(x=>{if(x!==c){marks.add(x);if(!ctx.val[x])drill.add(x);}});
         lines.push(`${P}天秤棒で、まん中から同じだけ離れた2マスの和が、まん中の数字。ほかのマスの候補と組み合わせても合わないので、${digs(g)}は入らない。`);break;
       case T_SKY:{const n=cl.cells.length,i=cl.cells.indexOf(c),w=['上','下','左','右'][cl.side]+'の見通し窓';
         if(r.q==='b'){if(cl.num===1)lines.push(i===0?`${P}${w}から見えるのは1つだけ。いちばん手前がいちばん高い${n}。`:`${P}${w}から見えるのは1つだけなので、${digs(g)}は入らない。`);
           else lines.push(`${P}${w}から${cl.num}つ見えるはず。端から${i+1}番目のここに${digs(g)}が入ると、高すぎて、見える数が${cl.num}つに届かない。`);}
         else{cl.cells.forEach(x=>{if(x!==c){marks.add(x);if(!ctx.val[x])drill.add(x);}});
-          lines.push(`${P}${w}から見えるのは${cl.num}つ。残りのマスに候補を並べてみても、ここが${digs(g)}だと${cl.num}つにならない。`);}
+          lines.push(...skyTryLines(cl,c,g,ctx,P,w,r.snap));}
         break;}
       case T_QUAD:cl.cells.forEach(x=>{if(x!==c)marks.add(x);});
         if(r.q)lines.push(`${P}四つ星の${r.q}は、まわりの4マスのどこかに入る。ほかの3マスには${r.q}が入れないので、ここが${r.q}。${digs(g)}は入らない。`);
@@ -1557,6 +1557,37 @@ function reasonLines(c,ds,ctx,marks,drill,prefix){
     }
   }
   return lines;
+}
+// 見通し窓：ここに d を入れたとき、並びの残りをすべて並べて、見える数がどうなるかを文にする
+function skyTryLines(cl,c,ds,ctx,P,w,snap){
+  const cs=cl.cells,n=cs.length,N=cl.num,from=['上','下','左','右'][cl.side]+'から';
+  const cd=x=>snap?snap.c[cs.indexOf(x)]:ctx.cand[x],vv=x=>snap?snap.v[cs.indexOf(x)]:ctx.val[x];
+  let placed=0;for(const x of cs)if(vv(x))placed|=1<<(vv(x)-1);
+  const others=cs.filter(x=>x!==c&&!vv(x));
+  const out=[`${P}${w}から見えるのは${N}つ。`];
+  if(others.length)out.push(`${P}この並びの空きマスに入れるのは、${others.map(x=>`${rcName(x)}が${digs(maskList(cd(x)&~placed))}`).join('、')}。`);
+  for(const d of ds){
+    const cnt=new Map();let ex=null;const ch=new Array(n);
+    (function rec(i,used,mx,k){
+      if(i===n){if(!cnt.has(k))cnt.set(k,0);cnt.set(k,cnt.get(k)+1);if(!ex||Math.abs(k-N)<Math.abs(ex.k-N))ex={k,seq:ch.slice()};return;}
+      const x=cs[i];
+      if(vv(x)){ch[i]=vv(x);rec(i+1,used,Math.max(mx,ch[i]),k+(ch[i]>mx?1:0));return;}
+      const m=x===c?(1<<(d-1))&~placed&~used:cd(x)&~placed&~used;
+      for(let e=1;e<=n;e++)if(m>>(e-1)&1){ch[i]=e;rec(i+1,used|1<<(e-1),Math.max(mx,e),k+(e>mx?1:0));}
+    })(0,0,0,0);
+    const ks=[...cnt.keys()].sort((a,b)=>a-b);
+    let t=`${P}ここが${d}だとすると、`;
+    if(!ks.length)t+=`残りのマスに数字を割り振れない（同じ数字が2つ要る）。`;
+    else{
+      if(ks[ks.length-1]<N)t+=`どう並べても見えるのは多くて${ks[ks.length-1]}つ。`;
+      else if(ks[0]>N)t+=`どう並べても見えるのは少なくとも${ks[0]}つ。`;
+      else t+=`並べ方によって見えるのは${ks.map(k=>k+'つ').join('か')}で、${N}つにはならない。`;
+      if(ds.length===1){let mx=0;const v=[];for(const e of ex.seq)if(e>mx){mx=e;v.push(e);}
+        t+=`たとえば${from}${digs(ex.seq)}と並ぶと、見えるのは${digs(v)}の${v.length}つ。`;}
+    }
+    out.push(t);
+  }
+  return out;
 }
 let hintView=null; // {a, ctx, stack:[{cell, lines, marks, drill}]}
 function hintPage(ctx,cell,top){
@@ -1574,7 +1605,7 @@ function hintPage(ctx,cell,top){
         if(!r)continue;
         if(r.k==='peer'){peerCells.push(x);marks.add(r.by);marks.add(x);continue;}
         marks.add(x);lines=lines.concat(reasonLines(x,[s.digit],ctx,marks,drill,`${rcName(x)}：`));}
-      if(peerCells.length)lines.splice(1,0,`ほかの${peerCells.length}マスは、${ctx.G.PEERTXT}にもう${s.digit}がある。`);
+      if(peerCells.length)lines.splice(1,0,`${peerCells.map(rcName).join('・')}は、${ctx.G.PEERTXT}にもう${s.digit}がある。`);
     }
   }else{
     const have=maskList(ctx.cand[cell]);const gone=[];for(let d=1;d<=n;d++)if(!have.includes(d))gone.push(d);
