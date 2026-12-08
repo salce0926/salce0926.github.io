@@ -191,6 +191,7 @@ const ZOMBIE_TURN = 'zombie', SHERIFF_TURN = 'sheriff';
 let board, turn, selected, validMoves, gameOver, turnCount, lastMove;
 let mode = 'hvh';
 let cpuTimerId = null;
+let gameToken = 0;   // 新規ゲームのたびに増やす（考え中のCPUの答えを捨てるため）
 
 // ===== オンライン状態 =====
 let onlineMode = false;
@@ -272,8 +273,9 @@ function checkWinner(b) {
   return null;
 }
 
-// ===== AI（先読み探索：αβ法＋反復深化。1手あたり決まった時間だけ読む）=====
-const AI = (() => {
+// ===== AI（先読み探索：αβ法＋反復深化。決まった時間だけ読む）=====
+// 計算はWeb Workerで回し、考えている間も画面が固まらないようにする
+function aiModule() {
 // 盤: Int8Array(77) 0空 1Z 2D 3S。side 0=ゾンビ手番 1=保安官手番
 const R=7, C=11, N=77, TOWN=6;
 const DIRS=[[-1,-1],[-1,0],[-1,1],[0,-1],[0,1],[1,-1],[1,0],[1,1]];
@@ -302,7 +304,7 @@ const ZS=[rnd(),rnd()];
 function hash(b,side){ let h1=0,h2=0; for(let i=0;i<N;i++) if(b[i]){ const z=Z[i*4+b[i]]; h1^=z[0]; h2^=z[1]; } if(side){h1^=ZS[0];h2^=ZS[1];} return [h1,h2]; }
 // ---- 評価（保安官から見て +）----
 const THREAT=[2,6,16,40,110,300,0];
-const DEF={guard:0.15, ic0:3, ic1:1.3, icN:1, cap:60, sAdj:8, gap:40, sCol:2, blocked:3, sNear:6};
+const DEF={guard:0.15, ic0:3, ic1:1.3, icN:1, cap:60, sAdj:8, gap:40, sCol:0, blocked:3, sNear:6, tied:0, over:100, sFar2:40};
 let P=DEF;
 function dogReach(b,i,c,lead){ const r0=(i/C)|0, c0=i%C;
   for(let tr=lead+1;tr<R;tr++){ const dr=tr-r0, dc=c-c0; if(!(dr===0||dc===0||Math.abs(dr)===Math.abs(dc))) continue;
@@ -311,30 +313,39 @@ function dogReach(b,i,c,lead){ const r0=(i/C)|0, c0=i%C;
     while(rr!==tr||cc!==c){ if(b[rr*C+cc]){ok=false;break;} rr+=sr; cc+=sc; }
     if(ok && b[tr*C+c]===0) return true; }
   return false; }
+const lead=new Int8Array(C), guardOf=new Int16Array(C), committed=new Uint8Array(N);
 function evalS(b){
   let s=0, nz=0, si=-1; for(let i=0;i<N;i++) if(b[i]===3) si=i;
   const sr=(si/C)|0, sc=si%C;
+  lead.fill(-1); guardOf.fill(-1); committed.fill(0);
   let frontRow=0;
   for(let c=0;c<C;c++){
-    let lead=-1; for(let r=TOWN-1;r>=0;r--) if(b[r*C+c]===1){ lead=r; break; }
+    for(let r=TOWN-1;r>=0;r--) if(b[r*C+c]===1){ lead[c]=r; break; }
     for(let r=0;r<TOWN;r++) if(b[r*C+c]===1){ nz++; if(b[(r+1)*C+c]!==0) s+=P.blocked; }
-    if(lead<0) continue;
-    if(lead>frontRow) frontRow=lead;
-    let guard=false; for(let r=lead+1;r<R;r++) if(b[r*C+c]>=2){ guard=true; break; }
-    if(guard) { s-=THREAT[lead]*P.guard; continue; }
-    let reach=0; const steps=TOWN-lead;
-    if(si>=0){ for(let k=1;k<=steps;k++){ if(Math.max(Math.abs(sr-(lead+k)),Math.abs(sc-c))<=k){ reach++; break; } } }
-    for(let i=0;i<N;i++) if(b[i]===2 && dogReach(b,i,c,lead)) reach++;
-    s -= THREAT[lead] * (reach===0 ? P.ic0 : reach===1 ? P.ic1 : P.icN);
+    if(lead[c]<0) continue;
+    if(lead[c]>frontRow) frontRow=lead[c];
+    for(let r=lead[c]+1;r<R;r++) if(b[r*C+c]>=2){ guardOf[c]=r*C+c; if(b[r*C+c]===2) committed[r*C+c]=1; break; }
   }
-  // 保安官: 隣接ゾンビ（取れる）と、前線より奥に入り込みすぎない
+  let freeDogs=0; const dl=[]; for(let i=0;i<N;i++) if(b[i]===2){ dl.push(i); if(!committed[i]) freeDogs++; }
+  let open=0;
+  for(let c=0;c<C;c++){
+    const L=lead[c]; if(L<0) continue;
+    if(guardOf[c]>=0){ s-=THREAT[L]*P.guard; continue; }
+    if(L>=1) open++;
+    let reach=0; const steps=TOWN-L;
+    if(si>=0){ for(let k=1;k<=steps;k++){ if(Math.max(Math.abs(sr-(L+k)),Math.abs(sc-c))<=k){ reach++; break; } } }
+    for(const i of dl) if(dogReach(b,i,c,L)) reach += committed[i] ? P.tied : 1;
+    s -= THREAT[L] * (reach<0.5 ? P.ic0 : reach<1.5 ? P.ic1 : P.icN);
+  }
+  // 開いた列が自由な守り手より多い＝いずれ手が足りなくなる
+  const over = open - freeDogs - 1; if(over>0) s -= over*over*P.over;
   if(si>=0){
     for(let dr=-1;dr<=1;dr++)for(let dc=-1;dc<=1;dc++){ const r=sr+dr,c=sc+dc; if((dr||dc)&&r>=0&&r<R&&c>=0&&c<C&&b[r*C+c]===1) s+=P.sAdj*(r+1)/3; }
     const gap=Math.max(0, frontRow - 1 - sr); s -= gap*P.gap;
     s -= Math.abs(sc-5)*P.sCol;
-    // 止められているゾンビ（犬で塞いだ列）への近さ：捕まえて犬を解放できる
-    let md=9; for(let i=0;i<N-C;i++) if(b[i]===1 && b[i+C]===2){ const d=Math.max(Math.abs(((i/C)|0)-sr),Math.abs(i%C-sc)); if(d<md) md=d; }
-    if(md<9) s -= md*P.sNear;
+    // 犬で塞いだゾンビの近くへ：捕まえれば犬が自由になる
+    let tot=0, md=99; for(let i=0;i<N-C;i++) if(b[i]===1 && committed[i+C]){ const d=Math.max(Math.abs(((i/C)|0)-sr),Math.abs(i%C-sc)); tot += Math.max(0, 6-d); if(d<md) md=d; }
+    s += tot*P.sNear*0.5; if(md<99) s -= md*P.sFar2;
   }
   s += (11-nz)*P.cap;
   return s;
@@ -342,44 +353,45 @@ function evalS(b){
 // ---- 探索 ----
 const TT=new Map(); const MATE=1e6;
 let nodes=0, deadline=0, stop=false;
+let H1=0, H2=0; const HIST=new Int32Array(128*128);
+function zx(i,p){ const z=Z[i*4+p]; H1^=z[0]; H2^=z[1]; }
 function search(b, side, depth, alpha, beta, ply){
   if((++nodes & 2047)===0 && Date.now()>deadline) stop=true;
   if(stop) return 0;
-  const [h1,h2]=hash(b,side); const key=h1*2+ (h2&1) + ':' + h2;
+  const key=(side? H1^ZS[0] : H1) * 4096 + (H2 & 4095);
   const e=TT.get(key); let best=-1;
-  if(e && e.d>=depth){ if(e.f===0) return e.v; if(e.f===1 && e.v>=beta) return e.v; if(e.f===2 && e.v<=alpha) return e.v; }
+  if(e && e.h===H2 && e.d>=depth){ if(e.f===0) return e.v; if(e.f===1 && e.v>=beta) return e.v; if(e.f===2 && e.v<=alpha) return e.v; }
   if(depth<=0){ const v=evalS(b); return side===1? v : -v; }
   let ms=gen(b,side);
   if(!ms.length){ const v=evalS(b); return side===1? v : -v; }
-  if(e && e.m>=0){ const k=ms.indexOf(e.m); if(k>0){ ms.splice(k,1); ms.unshift(e.m);} }
-  // 簡易オーダリング: 捕獲・前進優先
-  if(side===1){ const sc=ms.map(m=> (b[m&127]===1?1000:0)); const idx=ms.map((_,i)=>i).sort((x,y)=>sc[y]-sc[x]); if(!(e&&e.m>=0)) ms=idx.map(i=>ms[i]); }
-  else if(!(e&&e.m>=0)) ms.sort((x,y)=>(y&127)-(x&127));
+  if(side===1){ ms.sort((x,y)=>((b[y&127]===1?1e9:0)+HIST[y])-((b[x&127]===1?1e9:0)+HIST[x])); }
+  else ms.sort((x,y)=>(HIST[y]+(y&127))-(HIST[x]+(x&127)));
+  if(e && e.h===H2 && e.m>=0){ const k=ms.indexOf(e.m); if(k>0){ ms.splice(k,1); ms.unshift(e.m);} }
   const a0=alpha; let bestV=-Infinity;
-  for(const m of ms){ const f=m>>7, t=m&127; const cap=b[t];
-    b[t]=b[f]; b[f]=0;
+  for(const m of ms){ const f=m>>7, t=m&127; const cap=b[t], pc=b[f];
+    if(cap) zx(t,cap); zx(f,pc); zx(t,pc); b[t]=pc; b[f]=0;
     const w=winner(b); let v;
     if(w){ v = ((w===2)===(side===1)) ? MATE-ply : -(MATE-ply); }
     else v=-search(b,1-side,depth-1,-beta,-alpha,ply+1);
-    b[f]=b[t]; b[t]=cap;
+    b[f]=pc; b[t]=cap; zx(t,pc); zx(f,pc); if(cap) zx(t,cap);
     if(stop) return 0;
     if(v>bestV){ bestV=v; best=m; }
     if(v>alpha) alpha=v;
-    if(alpha>=beta) break;
+    if(alpha>=beta){ HIST[m]+=depth*depth; break; }
   }
-  TT.set(key,{d:depth,v:bestV,f: bestV<=a0?2: bestV>=beta?1:0, m:best});
+  TT.set(key,{h:H2,d:depth,v:bestV,f: bestV<=a0?2: bestV>=beta?1:0, m:best});
   return bestV;
 }
 function think(b, side, ms=1000, prm=null, maxD=40){
-  P = prm ? {...DEF, ...prm} : DEF; TT.clear();
+  P = prm ? {...DEF, ...prm} : DEF; TT.clear(); HIST.fill(0); H1=0; H2=0; for(let i=0;i<N;i++) if(b[i]) zx(i,b[i]);
   deadline=Date.now()+ms; stop=false; nodes=0; if(TT.size>2e6) TT.clear();
   let bestM=gen(b,side)[0], bestV=0, dd=0;
   for(let d=1; d<=maxD; d++){
     let alpha=-Infinity, beta=Infinity, cur=null, curV=-Infinity;
     let ms=gen(b,side); const k=ms.indexOf(bestM); if(k>0){ms.splice(k,1);ms.unshift(bestM);}
-    for(const m of ms){ const f=m>>7,t=m&127,cap=b[t]; b[t]=b[f]; b[f]=0;
+    for(const m of ms){ const f=m>>7,t=m&127,cap=b[t],pc=b[f]; if(cap) zx(t,cap); zx(f,pc); zx(t,pc); b[t]=pc; b[f]=0;
       const w=winner(b); let v= w ? (((w===2)===(side===1))?MATE:-MATE) : -search(b,1-side,d-1,-beta,-alpha,1);
-      b[f]=b[t]; b[t]=cap; if(stop) break;
+      b[f]=pc; b[t]=cap; zx(t,pc); zx(f,pc); if(cap) zx(t,cap); if(stop) break;
       if(v>curV){curV=v;cur=m;} if(v>alpha) alpha=v; }
     if(stop) break;
     bestM=cur; bestV=curV; dd=d;
@@ -389,7 +401,14 @@ function think(b, side, ms=1000, prm=null, maxD=40){
 }
 
 return { think, gen };
-})();
+}
+const AI = aiModule();
+let aiWorker = null;
+try {
+  const src = 'const AI=(' + aiModule.toString() + ')();onmessage=e=>{const d=e.data;postMessage({id:d.id,m:AI.think(new Int8Array(d.b),d.side,d.ms).m});};';
+  aiWorker = new Worker(URL.createObjectURL(new Blob([src], { type: 'text/javascript' })));
+} catch (e) { aiWorker = null; }
+let aiReqId = 0;
 
 function toAIBoard(b) {
   const a = new Int8Array(ROWS * COLS);
@@ -397,15 +416,21 @@ function toAIBoard(b) {
     a[r * COLS + c] = b[r][c] === ZOMBIE ? 1 : b[r][c] === DOG ? 2 : b[r][c] === SHERIFF ? 3 : 0;
   return a;
 }
-function cpuThink(b, side) {
+// 答えは callback(move) で返す。move は [[r,c],[r,c]] か null
+function cpuThink(b, side, callback) {
   const a = toAIBoard(b);
-  if (!AI.gen(a, side).length) return null;
-  const m = AI.think(a, side, mode === 'cvc' ? 700 : 1000).m;
-  const f = m >> 7, t = m & 127;
-  return [[Math.floor(f / COLS), f % COLS], [Math.floor(t / COLS), t % COLS]];
+  if (!AI.gen(a, side).length) { callback(null); return; }
+  const ms = mode === 'cvc' ? 700 : 1500;
+  const conv = m => [[Math.floor((m >> 7) / COLS), (m >> 7) % COLS], [Math.floor((m & 127) / COLS), (m & 127) % COLS]];
+  const id = ++aiReqId;
+  if (aiWorker) {
+    aiWorker.onmessage = e => { if (e.data.id === aiReqId) callback(conv(e.data.m)); };
+    aiWorker.onerror = () => { aiWorker = null; if (id === aiReqId) callback(conv(AI.think(a, side, ms).m)); };
+    aiWorker.postMessage({ id, b: Array.from(a), side, ms });
+  } else {
+    callback(conv(AI.think(a, side, ms).m));
+  }
 }
-function cpuZombie(b)  { return cpuThink(b, 0); }
-function cpuSheriff(b) { return cpuThink(b, 1); }
 
 // ===== UI =====
 function setMode(m) {
@@ -419,6 +444,7 @@ function setMode(m) {
 }
 
 function newGame() {
+  gameToken++;
   if (cpuTimerId) { clearTimeout(cpuTimerId); cpuTimerId = null; }
   if (onlineMode) exitOnlineMode();
   board = createBoard();
@@ -456,9 +482,12 @@ function scheduleIfCpu() {
 
 function doCpuMove() {
   if (gameOver) return;
-  const move = turn === ZOMBIE_TURN ? cpuZombie(board) : cpuSheriff(board);
-  if (move) execMove(move[0], move[1]);
-  else endTurn();
+  const token = gameToken, side = turn === ZOMBIE_TURN ? 0 : 1;
+  cpuThink(board, side, move => {
+    if (token !== gameToken || gameOver || !isCpuTurn()) return; // 考えている間に新規ゲームなどが押された
+    if (move) execMove(move[0], move[1]);
+    else endTurn();
+  });
 }
 
 function execMove(src, dst) {
