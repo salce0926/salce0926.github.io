@@ -304,7 +304,7 @@ const ZS=[rnd(),rnd()];
 function hash(b,side){ let h1=0,h2=0; for(let i=0;i<N;i++) if(b[i]){ const z=Z[i*4+b[i]]; h1^=z[0]; h2^=z[1]; } if(side){h1^=ZS[0];h2^=ZS[1];} return [h1,h2]; }
 // ---- 評価（保安官から見て +）----
 const THREAT=[2,6,16,40,110,300,0];
-const DEF={guard:0.15, ic0:3, ic1:1.3, icN:1, cap:60, sAdj:8, gap:40, sCol:0, blocked:3, sNear:6, tied:0, over:100, sFar2:40, zDist:0};
+const DEF={guard:0.15, ic0:3, ic1:1.3, icN:1, cap:60, sAdj:8, gap:40, sCol:0, blocked:3, sNear:6, tied:0, over:100, sFar2:40, zDist:0, sMove:0, lmr:0};
 let P=DEF;
 function dogReach(b,i,c,lead){ const r0=(i/C)|0, c0=i%C;
   for(let tr=lead+1;tr<R;tr++){ const dr=tr-r0, dc=c-c0; if(!(dr===0||dc===0||Math.abs(dr)===Math.abs(dc))) continue;
@@ -369,10 +369,16 @@ function search(b, side, depth, alpha, beta, ply){
   else ms.sort((x,y)=>(HIST[y]+(y&127))-(HIST[x]+(x&127)));
   if(e && e.h===H2 && e.m>=0){ const k=ms.indexOf(e.m); if(k>0){ ms.splice(k,1); ms.unshift(e.m);} }
   const a0=alpha; let bestV=-Infinity;
-  for(const m of ms){ const f=m>>7, t=m&127; const cap=b[t], pc=b[f];
+  let mi=0;
+  for(const m of ms){ const f=m>>7, t=m&127; const cap=b[t], pc=b[f]; mi++;
     if(cap) zx(t,cap); zx(f,pc); zx(t,pc); b[t]=pc; b[f]=0;
     const w=winner(b); let v;
     if(w){ v = ((w===2)===(side===1)) ? MATE-ply : -(MATE-ply); }
+    else if(P.lmr && side===1 && mi>P.lmr && depth>=3 && !cap){
+      // 保安官側の後ろのほうの手（犬の地味な移動）は浅く読み、良さそうなら読み直す
+      v=-search(b,0,depth-2,-alpha-1,-alpha,ply+1);
+      if(v>alpha && !stop) v=-search(b,0,depth-1,-beta,-alpha,ply+1);
+    }
     else v=-search(b,1-side,depth-1,-beta,-alpha,ply+1);
     b[f]=pc; b[t]=cap; zx(t,pc); zx(f,pc); if(cap) zx(t,cap);
     if(stop) return 0;
@@ -392,6 +398,7 @@ function think(b, side, ms=1000, prm=null, maxD=40){
     let ms=gen(b,side); const k=ms.indexOf(bestM); if(k>0){ms.splice(k,1);ms.unshift(bestM);}
     for(const m of ms){ const f=m>>7,t=m&127,cap=b[t],pc=b[f]; if(cap) zx(t,cap); zx(f,pc); zx(t,pc); b[t]=pc; b[f]=0;
       const w=winner(b); let v= w ? (((w===2)===(side===1))?MATE:-MATE) : -search(b,1-side,d-1,-beta,-alpha,1);
+      if(side===1 && P.sMove && pc===3 && Math.abs(v)<MATE-1000) v+=P.sMove;
       b[f]=pc; b[t]=cap; zx(t,pc); zx(f,pc); if(cap) zx(t,cap); if(stop) break;
       if(v>curV){curV=v;cur=m;} if(v>alpha) alpha=v; }
     if(stop) break;
@@ -410,7 +417,7 @@ try {
 } catch (e) { aiWorker = null; }
 let aiReqId = 0;
 // ゾンビ側の評価の重み：ゾンビを無駄に食べられない・守りの数を超える攻めを重く見る
-const ZOMBIE_AI_PARAMS = { cap: 200, sAdj: 60, over: 200 };
+const ZOMBIE_AI_PARAMS = { cap: 200, sAdj: 60, over: 200, lmr: 4 }; // lmr: 保安官側の見込みの薄い手を浅く読み、そのぶん深く読む
 
 function toAIBoard(b) {
   const a = new Int8Array(ROWS * COLS);

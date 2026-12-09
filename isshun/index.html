@@ -862,6 +862,7 @@ const G = {
   hb: null, hpad: null, henemy: [], hshard: [], ht: 0, hscore: 0, hcharge: 0, hel: 0,
   w: null
 };
+window.isshunState = function(){ return G.state; }; // 「トップへ」の出し分け用
 let best  = parseInt(localStorage.getItem('isshun.best')  || '0', 10);
 let bestJ = parseInt(localStorage.getItem('isshun.bestj') || '0', 10);
 let bestH = parseInt(localStorage.getItem('isshun.besth') || '0', 10);
@@ -1693,5 +1694,10 @@ requestAnimationFrame(loop);
 </script>
 <!-- ゲーム一覧（トップ）へ戻る -->
 <a href="../index.html" id="back-to-top" style="position:fixed;top:calc(6px + env(safe-area-inset-top, 0px));left:calc(6px + env(safe-area-inset-left, 0px));z-index:9999;padding:3px 10px;border-radius:999px;background:rgba(0,0,0,.55);color:#fff;font:12px/1.6 system-ui,-apple-system,sans-serif;text-decoration:none;opacity:.85;">← トップへ</a>
+<script>
+// 遊んでいる最中はスワイプで誤って押さないよう、タイトル画面でだけ出す
+(function(){ const a=document.getElementById('back-to-top');
+  setInterval(function(){ try{ a.style.display = (window.isshunState && window.isshunState() !== 'title') ? 'none' : ''; }catch(e){} }, 200); })();
+</script>
 </body>
 </html>
