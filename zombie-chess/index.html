@@ -304,7 +304,7 @@ const ZS=[rnd(),rnd()];
 function hash(b,side){ let h1=0,h2=0; for(let i=0;i<N;i++) if(b[i]){ const z=Z[i*4+b[i]]; h1^=z[0]; h2^=z[1]; } if(side){h1^=ZS[0];h2^=ZS[1];} return [h1,h2]; }
 // ---- 評価（保安官から見て +）----
 const THREAT=[2,6,16,40,110,300,0];
-const DEF={guard:0.15, ic0:3, ic1:1.3, icN:1, cap:60, sAdj:8, gap:40, sCol:0, blocked:3, sNear:6, tied:0, over:100, sFar2:40};
+const DEF={guard:0.15, ic0:3, ic1:1.3, icN:1, cap:60, sAdj:8, gap:40, sCol:0, blocked:3, sNear:6, tied:0, over:100, sFar2:40, zDist:0};
 let P=DEF;
 function dogReach(b,i,c,lead){ const r0=(i/C)|0, c0=i%C;
   for(let tr=lead+1;tr<R;tr++){ const dr=tr-r0, dc=c-c0; if(!(dr===0||dc===0||Math.abs(dr)===Math.abs(dc))) continue;
@@ -332,6 +332,7 @@ function evalS(b){
     const L=lead[c]; if(L<0) continue;
     if(guardOf[c]>=0){ s-=THREAT[L]*P.guard; continue; }
     if(L>=1) open++;
+    if(P.zDist && si>=0) s -= P.zDist * L * Math.min(Math.abs(c-sc),5);
     let reach=0; const steps=TOWN-L;
     if(si>=0){ for(let k=1;k<=steps;k++){ if(Math.max(Math.abs(sr-(L+k)),Math.abs(sc-c))<=k){ reach++; break; } } }
     for(const i of dl) if(dogReach(b,i,c,L)) reach += committed[i] ? P.tied : 1;
@@ -399,16 +400,17 @@ function think(b, side, ms=1000, prm=null, maxD=40){
   }
   return {m:bestM, v:bestV, d:dd, nodes};
 }
-
 return { think, gen };
 }
 const AI = aiModule();
 let aiWorker = null;
 try {
-  const src = 'const AI=(' + aiModule.toString() + ')();onmessage=e=>{const d=e.data;postMessage({id:d.id,m:AI.think(new Int8Array(d.b),d.side,d.ms).m});};';
+  const src = 'const AI=(' + aiModule.toString() + ')();onmessage=e=>{const d=e.data;postMessage({id:d.id,m:AI.think(new Int8Array(d.b),d.side,d.ms,d.p).m});};';
   aiWorker = new Worker(URL.createObjectURL(new Blob([src], { type: 'text/javascript' })));
 } catch (e) { aiWorker = null; }
 let aiReqId = 0;
+// ゾンビ側の評価の重み：ゾンビを無駄に食べられない・守りの数を超える攻めを重く見る
+const ZOMBIE_AI_PARAMS = { cap: 200, sAdj: 60, over: 200 };
 
 function toAIBoard(b) {
   const a = new Int8Array(ROWS * COLS);
@@ -420,15 +422,17 @@ function toAIBoard(b) {
 function cpuThink(b, side, callback) {
   const a = toAIBoard(b);
   if (!AI.gen(a, side).length) { callback(null); return; }
-  const ms = mode === 'cvc' ? 700 : 1500;
+  // ゾンビは深く読むほど強くなるので長めに考える（保安官1.5秒・ゾンビ3秒）
+  const ms = mode === 'cvc' ? 700 : side === 0 ? 3000 : 1500;
+  const p = side === 0 ? ZOMBIE_AI_PARAMS : null;
   const conv = m => [[Math.floor((m >> 7) / COLS), (m >> 7) % COLS], [Math.floor((m & 127) / COLS), (m & 127) % COLS]];
   const id = ++aiReqId;
   if (aiWorker) {
     aiWorker.onmessage = e => { if (e.data.id === aiReqId) callback(conv(e.data.m)); };
-    aiWorker.onerror = () => { aiWorker = null; if (id === aiReqId) callback(conv(AI.think(a, side, ms).m)); };
-    aiWorker.postMessage({ id, b: Array.from(a), side, ms });
+    aiWorker.onerror = () => { aiWorker = null; if (id === aiReqId) callback(conv(AI.think(a, side, ms, p).m)); };
+    aiWorker.postMessage({ id, b: Array.from(a), side, ms, p });
   } else {
-    callback(conv(AI.think(a, side, ms).m));
+    callback(conv(AI.think(a, side, ms, p).m));
   }
 }
 
