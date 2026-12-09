@@ -2,7 +2,7 @@
 // 最初に開いたとき、全部のファイルを先に取っておく（約6MB）。
 // 電波があるときは「まずネットから」読み、取っておいた分も新しい版に入れ替える。
 // この一覧は /Users/ryo/workspace/make-pages-sw.py で作り直す（手で書き換えない）。
-const VERSION = 'e0731cbd40';
+const VERSION = '728c3786f7';
 const CACHE = 'pages-' + VERSION;
 const FILES = [
 "/2048/index.html",

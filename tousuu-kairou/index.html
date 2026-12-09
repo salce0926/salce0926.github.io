@@ -1686,7 +1686,8 @@ function showMenu(){
   <p>全体 ${totalPct()}%　時間 ${fmtTime(MS.time)}<br>回廊番号 ${MW.seed}（${{s:'小',m:'中',l:'大'}[MW.size]}・${['かんたん','ふつう','むずかしい'][MW.level]||''}）</p>
   <div class="row"><button data-a="rules">遊び方と手引き</button><button data-a="log">これまでの記録</button></div>
   <div class="row"><button data-a="map">区域の一覧</button><button data-a="new">新しい回廊</button></div>
-  <div class="row"><button class="pri" data-a="close">もどる</button></div>`);
+  <div class="row"><button class="pri" data-a="close">もどる</button></div>
+  <p style="text-align:center;margin-top:12px"><a href="../index.html" style="color:var(--dim);font-size:13px;text-decoration:none">← トップへ</a></p>`);
 }
 let pick={size:'s',level:0};
 function showNew(){
@@ -1719,7 +1720,8 @@ function showIntro(){
 }
 function showTitle(){
   dialog(`<h2>灯数回廊</h2><p>数独でできた回廊を、灯りをともしながら登っていくパズル。</p>
-  <div class="row">${hasSave()?'<button class="pri" data-a="cont">つづきから</button>':''}<button ${hasSave()?'':'class="pri"'} data-a="new">新しい回廊</button></div>`);
+  <div class="row">${hasSave()?'<button class="pri" data-a="cont">つづきから</button>':''}<button ${hasSave()?'':'class="pri"'} data-a="new">新しい回廊</button></div>
+  <p style="text-align:center;margin-top:12px"><a href="../index.html" style="color:var(--dim);font-size:13px;text-decoration:none">← トップへ</a></p>`);
 }
 
 $('dialog').addEventListener('click',e=>{
@@ -1792,7 +1794,5 @@ document.addEventListener('visibilitychange',()=>{lastTick=0;if(document.hidden&
 showTitle();
 if('serviceWorker' in navigator&&location.protocol==='https:'&&location.pathname.includes('/tousuu-kairou/'))navigator.serviceWorker.register('sw.js').catch(()=>{});
 </script>
-<!-- ゲーム一覧（トップ）へ戻る -->
-<a href="../index.html" id="back-to-top" style="position:fixed;top:calc(6px + env(safe-area-inset-top, 0px));left:calc(6px + env(safe-area-inset-left, 0px));z-index:9999;padding:3px 10px;border-radius:999px;background:rgba(0,0,0,.55);color:#fff;font:12px/1.6 system-ui,-apple-system,sans-serif;text-decoration:none;opacity:.85;">← トップへ</a>
 </body>
 </html>
