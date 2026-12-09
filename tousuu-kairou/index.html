@@ -868,7 +868,7 @@ const TOOLS=[
  {name:'へだて糸',rule:'緑の糸の上で隣り合う2マスは、5以上ちがう。',say:'手引きの頁にはこうある。「緑の糸は、火と火のあいだの仕切り。糸でつないだ隣どうしは、5つ以上離しておかないと燃え移る」'},
  {name:'天秤棒',rule:'棒のまん中のマス（ひし形）から同じだけ離れた2マスを足すと、まん中の数字になる。',say:'手引きの頁にはこうある。「天秤棒の両端に下げた荷は、足すとちょうど真ん中の重りと釣り合う。外側の荷どうしも、内側の荷どうしも」'},
  {name:'四つ星',rule:'4マスの角に置いた丸の中の数字は、まわりの4マスのどこかに必ず入る（どこに入るかは書いていない）。',say:'手引きの頁にはこうある。「四つ角の星は、まわりの4つの灯りに入る数の書き留め。どの灯りに入るかまでは、先代も書かなかった」'},
- {name:'見通し窓',rule:'区域の外に書いた数は、そこからその列（行）を見通したとき、見える数字の個数。数字を塔の高さと考え、手前に高い塔があると、うしろの低い塔は隠れる。',say:'手引きの頁にはこうある。「見通し窓には、そこから見える灯りの数が彫ってある。手前に高い灯りがあれば、うしろの低い灯りは陰に入って見えない」'}
+ {name:'見通し窓',rule:'区域の外に書いた数は、そこからその列（行）を見通したとき、見える数字の個数。数字を塔の高さと考え、手前に高い塔があると、うしろの低い塔は隠れる。考え方：いちばん手前と、いちばん大きい数はいつも見える。見える数が多いほど、手前から順に高くなっている。少ないほど、手前に高い数がある。',say:'手引きの頁にはこうある。「見通し窓には、そこから見える灯りの数が彫ってある。手前に高い灯りがあれば、うしろの低い灯りは陰に入って見えない」'}
 ];
 const ICON=[
  '<circle cx="12" cy="12" r="6" fill="#fff" stroke="#15121c" stroke-width="1.5"/>',
@@ -1507,14 +1507,21 @@ function dirOf(c,o){
 // マス c から数字 ds が消えた理由を文にする。marks に関係マスを足し、drill に掘り下げ候補を足す
 function reasonLines(c,ds,ctx,marks,drill,prefix){
   const lines=[];const peerD=[],domD=[];let domM=0;const groups=new Map();
+  const skyBy=new Map(),skyDone=new Set(),skyLines=[];
+  // 見通し窓はまず「必ず見える／隠れる」の考え方で説明する。説明しきれない数字だけ下の総当たりの文へ
+  for(const d of ds){const r=ctx.rs[c][d];if(r&&r.k==='clue'&&r.cl.t===T_SKY){if(!skyBy.has(r.cl))skyBy.set(r.cl,[]);skyBy.get(r.cl).push(d);}}
+  for(const [cl,sd] of skyBy){const q=skyQual(cl,c,sd,ctx,marks,drill,prefix||'');if(q){skyLines.push(...q.lines);q.done.forEach(d=>skyDone.add(d));}}
+  skyBy.clear();
   for(const d of ds){const r=ctx.rs[c][d];if(!r)continue;
     if(r.k==='peer'){peerD.push(d);marks.add(r.by);continue;}
     if(r.k==='dom'){domD.push(d);domM=r.m;continue;}
+    if(skyDone.has(d))continue;
     const key=r.k==='clue'?('c'+ctx.clueIdx(r.cl)+'_'+(r.other??'')+'_'+(r.q??'')+(r.snap?'_'+r.snap.c.join(',')+'/'+r.snap.v.join(','):'')):(r.k+(r.cells||[]).join(','));
     if(!groups.has(key))groups.set(key,{r,ds:[]});groups.get(key).ds.push(d);}
   const P=prefix||'';
   if(domD.length)lines.push(`${P}${domD.length>1?`${domD[0]}〜${domD[domD.length-1]}`:domD[0]}は、${domM}×${domM}の区域と重なっているマスなので入らない。`);
   if(peerD.length)lines.push(`${P}${digs(peerD)}は、${ctx.G.PEERTXT}にもうある。`);
+  lines.push(...skyLines);
   for(const {r,ds:g} of groups.values()){
     if(r.k==='locked'){r.cells.forEach(x=>marks.add(x));
       lines.push(`${P}${r.d}は、${unitName(r.u,ctx)}の中では色のついたマスのどれかに必ず入る。だからここには入らない。`);continue;}
@@ -1588,6 +1595,45 @@ function skyTryLines(cl,c,ds,ctx,P,w,snap){
     out.push(t);
   }
   return out;
+}
+// 見通し窓を「必ず見える・必ず隠れる・まだ分からない」に分けて、言葉で説明する
+function skyQual(cl,c,ds,ctx,marks,drill,P){
+  const cs=cl.cells,n=cs.length,N=cl.num,w=['上','下','左','右'][cl.side]+'の見通し窓';
+  let dm=0;for(const d of ds)dm|=1<<(d-1);
+  const mk=x=>ctx.val[x]?1<<(ctx.val[x]-1):(x===c?ctx.cand[x]|dm:ctx.cand[x]);
+  const lo=[],hi=[];for(const x of cs){const l=maskList(mk(x));if(!l.length)return null;lo.push(l[0]);hi.push(l[l.length-1]);}
+  const st=[];let mxHi=0,mxLo=0;
+  for(let i=0;i<n;i++){st.push(lo[i]>mxHi?'v':hi[i]<mxLo?'h':'u');mxHi=Math.max(mxHi,hi[i]);mxLo=Math.max(mxLo,lo[i]);}
+  const V=[],H=[],U=[];st.forEach((t,i)=>(t==='v'?V:t==='h'?H:U).push(i));
+  if(!U.length)return null;
+  const need=N-V.length;let mode=null;
+  if(need===U.length)mode='vis';else if(need===0)mode='hid';else return null;
+  const ci=cs.indexOf(c);
+  const nm=i=>cs[i]===c?'ここ':ctx.val[cs[i]]?String(ctx.val[cs[i]]):rcName(cs[i]);
+  const done=[];let concl='';
+  if(mode==='vis'){
+    // 見えないといけないマス u は、手前のどれよりも高い
+    let best=null;
+    for(const u of U)if(u>ci){const b=ds.filter(d=>d>=hi[u]);if(b.length&&(!best||b.length>best.b.length))best={u,b};}
+    if(best){done.push(...best.b);const x=cs[best.u];marks.add(x);if(!ctx.val[x])drill.add(x);
+      concl=`だから、ここは${rcName(x)}より低い。${rcName(x)}は${ctx.val[x]?ctx.val[x]:'高くても'+hi[best.u]}なので、${digs(best.b)}は入らない。`;}
+    else if(U.includes(ci)){let bj=-1;for(let j=0;j<ci;j++)if(bj<0||lo[j]>lo[bj])bj=j;
+      const b=bj>=0?ds.filter(d=>d<=lo[bj]):[];
+      if(b.length){done.push(...b);const x=cs[bj];marks.add(x);if(!ctx.val[x])drill.add(x);
+        concl=`だから、ここは${ctx.val[x]?`手前の${ctx.val[x]}`:rcName(x)}より高い。${ctx.val[x]?'':`${rcName(x)}は低くても${lo[bj]}なので、`}${digs(b)}は入らない。`;}}
+  }else if(U.includes(ci)){
+    let m=0;for(let j=0;j<ci;j++)m=Math.max(m,hi[j]);
+    const b=ds.filter(d=>d>m);
+    if(b.length){done.push(...b);concl=`ここより手前は、高くても${m}。だから${digs(b)}は入らない。`;}
+  }
+  if(!done.length)return null;
+  cs.forEach(x=>{if(x!==c)marks.add(x);});
+  const L=[];
+  L.push(`${P}${w}から見えるのは${N}つ。${V.length?`${V.map(nm).join('・')}は必ず見える`:''}${V.length&&H.length?'。':''}${H.length?`${V.length?'ほか':'残り'}の${H.length}つは手前の高い数に隠れる`:''}。`);
+  if(mode==='vis')L.push(`あと${need}つ見えるには、${U.map(nm).join('・')}が${U.length>1?'全部':''}見えないといけない。見えるのは、手前のどの数よりも高いとき。`);
+  else L.push(`もう${N}つ見えるので、${U.map(nm).join('・')}は${U.length>1?'全部':''}隠れないといけない。隠れるのは、手前にもっと高い数があるとき。`);
+  L.push(concl);
+  return {lines:L,done};
 }
 let hintView=null; // {a, ctx, stack:[{cell, lines, marks, drill}]}
 function hintPage(ctx,cell,top){
@@ -1686,8 +1732,7 @@ function showMenu(){
   <p>全体 ${totalPct()}%　時間 ${fmtTime(MS.time)}<br>回廊番号 ${MW.seed}（${{s:'小',m:'中',l:'大'}[MW.size]}・${['かんたん','ふつう','むずかしい'][MW.level]||''}）</p>
   <div class="row"><button data-a="rules">遊び方と手引き</button><button data-a="log">これまでの記録</button></div>
   <div class="row"><button data-a="map">区域の一覧</button><button data-a="new">新しい回廊</button></div>
-  <div class="row"><button class="pri" data-a="close">もどる</button></div>
-  <p style="text-align:center;margin-top:12px"><a href="../index.html" style="color:var(--dim);font-size:13px;text-decoration:none">← トップへ</a></p>`);
+  <div class="row"><button class="pri" data-a="close">もどる</button></div>`);
 }
 let pick={size:'s',level:0};
 function showNew(){
@@ -1720,8 +1765,7 @@ function showIntro(){
 }
 function showTitle(){
   dialog(`<h2>灯数回廊</h2><p>数独でできた回廊を、灯りをともしながら登っていくパズル。</p>
-  <div class="row">${hasSave()?'<button class="pri" data-a="cont">つづきから</button>':''}<button ${hasSave()?'':'class="pri"'} data-a="new">新しい回廊</button></div>
-  <p style="text-align:center;margin-top:12px"><a href="../index.html" style="color:var(--dim);font-size:13px;text-decoration:none">← トップへ</a></p>`);
+  <div class="row">${hasSave()?'<button class="pri" data-a="cont">つづきから</button>':''}<button ${hasSave()?'':'class="pri"'} data-a="new">新しい回廊</button></div>`);
 }
 
 $('dialog').addEventListener('click',e=>{
