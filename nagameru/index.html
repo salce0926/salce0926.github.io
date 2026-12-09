@@ -44,6 +44,7 @@ iframe{flex:1;min-height:0;width:100%;border:0;display:block;background:var(--bg
 <body>
 
 <nav id="nav" aria-label="作品の切り替え">
+  <a href="../index.html" style="color:var(--muted);opacity:.8">← トップへ</a>
   <a href="#wanuke" data-f="wa-nuke">輪ぬけ玉</a>
   <a href="#fukuramu" data-f="fukuramu">ふくらむ玉</a>
   <a href="#irosoroe" data-f="iro-soroe">いろそろえ</a>
@@ -52,7 +53,7 @@ iframe{flex:1;min-height:0;width:100%;border:0;display:block;background:var(--bg
 
 <script>
 (function(){
-  const links=[...document.querySelectorAll('#nav a')],view=document.getElementById('view');
+  const links=[...document.querySelectorAll('#nav a[data-f]')],view=document.getElementById('view');
   let cur='';
   function show(){
     let id=location.hash.slice(1);

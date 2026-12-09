@@ -1313,5 +1313,7 @@ requestAnimationFrame(loop);
 if ('serviceWorker' in navigator && location.protocol === 'https:' && location.pathname.includes('/cat-trap/'))
   navigator.serviceWorker.register('sw.js').catch(() => {});
 </script>
+<!-- ゲーム一覧（トップ）へ戻る -->
+<a href="../index.html" id="back-to-top" style="position:fixed;top:calc(6px + env(safe-area-inset-top, 0px));left:calc(6px + env(safe-area-inset-left, 0px));z-index:9999;padding:3px 10px;border-radius:999px;background:rgba(0,0,0,.55);color:#fff;font:12px/1.6 system-ui,-apple-system,sans-serif;text-decoration:none;opacity:.85;">← トップへ</a>
 </body>
 </html>
