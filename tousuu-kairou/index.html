@@ -1422,9 +1422,10 @@ function explainSolve(room,T,level,known,lock){
     for(let j=0;j<n;j++)for(let d=1;d<=9;d++)if(!(sup[j]>>(d-1)&1))any=elim(cs[j],d,{k:'clue',cl})||any;
     return any;
   }
+  // 手がかりを1つずつ使う。何か消えたらそこで戻り、確定できるマスが出たかを先に見る（前提の浅い手から出すため）
   function propClues(){
     let ch=false;
-    for(const cl of clues){
+    for(const cl of clues){if(ch)return true;
       switch(cl.t){
         case T_WHITE:ch=revise(cl.a,cl.b,SUP_WHITE,cl)||ch;ch=revise(cl.b,cl.a,SUP_WHITE,cl)||ch;break;
         case T_BLACK:ch=revise(cl.a,cl.b,SUP_BLACK,cl)||ch;ch=revise(cl.b,cl.a,SUP_BLACK,cl)||ch;break;
@@ -1474,8 +1475,7 @@ function explainSolve(room,T,level,known,lock){
     }
     return out;
   }
-  for(let guard=0;guard<500;guard++){
-    if(propClues())continue;
+  for(let guard=0;guard<20000;guard++){
     const list=singles();
     if(list.length){
       const ctx={cand,rs,val,G};
@@ -1483,6 +1483,7 @@ function explainSolve(room,T,level,known,lock){
       for(const s of list){const sc=stepCost(s,ctx);if(sc<bs){bs=sc;best=s;}}
       return Object.assign(best,ctx);
     }
+    if(propClues())continue;
     if(level>=2&&(locked()||pairs()))continue;
     return null;
   }
@@ -1556,7 +1557,7 @@ function reasonLines(c,ds,ctx,marks,drill,prefix){
         if(r.q==='b'){if(cl.num===1)lines.push(i===0?`${P}${w}から見えるのは1つだけ。いちばん手前がいちばん高い${n}。`:`${P}${w}から見えるのは1つだけなので、${digs(g)}は入らない。`);
           else lines.push(`${P}${w}から${cl.num}つ見えるはず。端から${i+1}番目のここに${digs(g)}が入ると、高すぎて、見える数が${cl.num}つに届かない。`);}
         else{cl.cells.forEach(x=>{if(x!==c){marks.add(x);if(!ctx.val[x])drill.add(x);}});
-          lines.push(...skyTryLines(cl,c,g,ctx,P,w,r.snap,headed));}
+          lines.push(...skyTryLines(cl,c,g,ctx,P,w,r.snap,headed,drill));}
         break;}
       case T_QUAD:cl.cells.forEach(x=>{if(x!==c)marks.add(x);});
         if(r.q)lines.push(`${P}四つ星の${r.q}は、まわりの4マスのどこかに入る。ほかの3マスには${r.q}が入れないので、ここが${r.q}。${digs(g)}は入らない。`);
@@ -1566,13 +1567,13 @@ function reasonLines(c,ds,ctx,marks,drill,prefix){
   return lines;
 }
 // 見通し窓：ここに d を入れたとき、並びの残りをすべて並べて、見える数がどうなるかを文にする
-function skyTryLines(cl,c,ds,ctx,P,w,snap,headed){
+function skyTryLines(cl,c,ds,ctx,P,w,snap,headed,drill){
   const cs=cl.cells,n=cs.length,N=cl.num,from=['上','下','左','右'][cl.side]+'から';
   const vv=x=>snap?snap.v[cs.indexOf(x)]:ctx.val[x],cd=x=>snap?snap.c[cs.indexOf(x)]:ctx.cand[x];
   let placed=0;for(const x of cs)if(vv(x))placed|=1<<(vv(x)-1);
   const others=cs.filter(x=>x!==c&&!vv(x));
   const out=headed.has(cl)?[]:[`${P}${w}から見えるのは${N}つ。`];headed.add(cl);let listed=false;
-  const listLine=()=>{if(listed||!others.length)return;listed=true;out.push(`この並びの空きマスに入れるのは、${others.map(x=>`${rcName(x)}が${digs(maskList(cd(x)&~placed))}`).join('、')}。`);};
+  const listLine=()=>{if(listed||!others.length)return;listed=true;if(drill)others.forEach(x=>{if(!ctx.val[x])drill.add(x);});out.push(`この並びの空きマスに入れるのは、${others.map(x=>`${rcName(x)}が${digs(maskList(cd(x)&~placed))}`).join('、')}。`);};
   for(const d of ds){
     const bd=1<<(d-1),mk=x=>vv(x)?1<<(vv(x)-1):x===c?bd:cd(x)&~placed&~bd;
     const cnt=new Map();let ex=null;const ch=new Array(n);
@@ -1590,17 +1591,39 @@ function skyTryLines(cl,c,ds,ctx,P,w,snap,headed){
     const nm=i=>i<0?`${n}（どこに入っても）`:cs[i]===c?`ここ(${d})`:vv(cs[i])?String(vv(cs[i])):rcName(cs[i]);
     // いちばん大きい数は、どこに入っても見える
     const topBit=1<<(n-1);if(!V.some(i=>mk(cs[i])&topBit))V.push(-1);
+    // 数字 e が「見える」位置になりうる空きマス（手前に e 以上の数が確定していない）
+    const hider=i=>{let bj=-1;for(let j=0;j<i;j++)if(bj<0||lo[j]>lo[bj])bj=j;return bj;};
+    let AN=[];const ci0=cs.indexOf(c);
+    const posOf=e=>{if(e===d){const h=hider(ci0);return h<0||lo[h]<d?[ci0]:[];}const r=[];for(let i=0;i<n;i++){const x=cs[i];if(vv(x)||x===c||AN.includes(i)||!(mk(x)>>(e-1)&1))continue;const h=hider(i);if(h<0||lo[h]<e)r.push(i);}return r;};
+    // 空きマス idxs に e が見える形で入れない理由（入らない／手前の数に隠れる）
+    const whyNot=(e,idxs)=>{const no=[],hid=new Map();for(const i of idxs){if(!(mk(cs[i])>>(e-1)&1))no.push(rcName(cs[i]));else{const h=hider(i),hn=vv(cs[h])||cs[h]===c?`手前の${lo[h]}`:`手前の${rcName(cs[h])}（低くても${lo[h]}）`;if(!hid.has(hn))hid.set(hn,[]);hid.get(hn).push(rcName(cs[i]));}}
+      const f=[];if(no.length)f.push(`${no.join('・')}には入らない`);for(const [hn,l] of hid)f.push(`${l.join('・')}だと${hn}に隠れる`);if(f.length>1&&no.length)f[0]=f[0].replace(/には入らない$/,'には入らず');return f;};
+    const empt=()=>{const r=[];for(let i=0;i<n;i++)if(!vv(cs[i])&&cs[i]!==c&&!AN.includes(i))r.push(i);return r;};
+    const nmI=i=>cs[i]===c?'ここ':rcName(cs[i]);
+    // Dl を全部見せるには低い順に手前から並べる必要がある。どこで詰まるかを言葉にする
+    const orderWhy=Dl=>{let lim=n;for(let k=Dl.length-1;k>=0;k--){const e=Dl[k],all=posOf(e),ps=all.filter(i=>i<lim);
+        if(!ps.length){const ef=empt().filter(i=>i<lim);
+          if(k===Dl.length-1){if(e===d)return `でもここ(${d})は手前の${lo[hider(ci0)]}に隠れる。`;const f=whyNot(e,ef);return `でも${e}は、どこに置いても見えない${f.length?`（${f.join('、')}）`:''}。`;}
+          const y=Dl[k+1],py=lim,pre=k+1<Dl.length-1?`${digs(Dl.slice(k+1))}を見える位置に置くと、`:'';
+          const ya=posOf(y),yo=empt().filter(i=>!ya.includes(i)),yf=whyNot(y,yo);
+          const ys=k+1===Dl.length-1?(ya.length===1?`${y}が見えるのは${nmI(py)}だけ${yf.length?`（${yf.join('、')}）`:''}。`:`${y}が見えるのは${ya.map(nmI).join('・')}で、いちばん後ろでも${nmI(py)}。`):`${pre}${y}はいちばん後ろでも${nmI(py)}。`;
+          if(e===d)return ys+(all.length?`でもここ(${d})はそれより後ろにある。`:`でもここ(${d})は手前の${lo[hider(ci0)]}に隠れる。`);
+          const xf=whyNot(e,ef);
+          return ys+(ef.length?`でも${e}はそれより手前に要るのに、${xf.join('、')}。`:(()=>{const ae=AN.filter(i=>i<lim&&!vv(cs[i])&&cs[i]!==c);return ae.length?`でも${e}はそれより手前に要るのに、手前の空きマス（${ae.map(nmI).join('・')}）は「必ず見える」にもう数えてある。`:`でも${e}はそれより手前に要るのに、手前に空きマスが無い。`;})());}
+        lim=ps[ps.length-1];}
+      return null;};
     let t=`ここが${d}だとすると、`;let showEx=ds.length===1;
     if(!ks.length){t+=`残りのマスに数字を割り振れない（同じ数字が2つ要る）。`;listLine();showEx=false;}
     else if(ks[ks.length-1]<N){
       const need=N-V.length;let D=0;
-      const VR=V.filter(v=>v>=0);
+      const VR=V.filter(v=>v>=0);AN=VR;
       for(let i=0;i<n;i++){if(VR.includes(i))continue;const pv=VR.filter(v=>v<i),nv=VR.filter(v=>v>i);
         const a=pv.length?lo[pv[pv.length-1]]:0,b=nv.length?hi[nv[0]]:99;
         for(const e of maskList(mk(cs[i])))if(e>a&&e<b&&!(V.includes(-1)&&e===n))D|=1<<(e-1);}
       const Dl=maskList(D);
       t+=`${V.map(nm).join('・')}は必ず見えて${V.length}つ。`;
-      if(need>0&&Dl.length<need){t+=Dl.length?`あと${need}つ要るけど、ほかに見える可能性があるのは${digs(Dl)}だけ。`:`あと${need}つ要るけど、ほかに見える可能性のある数が無い。`;showEx=false;}
+      if(need>0&&Dl.length<need){t+=Dl.length?`あと${need}つ要るけど、ほかに見える可能性があるのは${digs(Dl)}だけ${VR.includes(cs.indexOf(c))&&d>1?`（${d}より低い数は、ここに隠れる）`:''}。`:`あと${need}つ要るけど、ほかに見える可能性のある数が無い。`;showEx=false;}
+      else if(need>0&&need===Dl.length&&need>=2&&(()=>{const o=orderWhy(Dl);if(o){listLine();t+=`あと${need}つ要るから、${digs(Dl)}が${need===2?'両方':'全部'}見えないといけない。それには、低い数ほど手前に並ぶ必要がある。`+o;showEx=false;}return !!o;})()){}
       else if(need>0){listLine();t+=need===1?`あと1つ要るけど、ほかに見える可能性があるのは${digs(Dl)}で、${Dl.length>1?'どれも':''}見える位置に入れる置き方が無い。`:`あと${need}つ要るけど、ほかに見える可能性があるのは${digs(Dl)}で、これを手前から低い順に${need}つ並べる置き方が無い。`;}
       else t+=`どう並べても見えるのは多くて${ks[ks.length-1]}つ。`;
     }
@@ -1813,6 +1836,7 @@ $('zoomBtn').addEventListener('click',()=>{if(!W)return;if(BV>=0){exitBoss();ret
   if(zoomOut)setZoom(false,S.sel>=0?S.sel:areaCenter(S.cur));else{if(hintView)closeHint();setZoom(true,-1);}});
 $('mini').addEventListener('click',()=>{if(W&&BV<0)$('zoomBtn').click();});
 $('tools').addEventListener('click',()=>{if(MW)showRules();});
+if('serviceWorker' in navigator&&location.protocol==='https:'&&location.pathname.includes('/tousuu-kairou/'))navigator.serviceWorker.register('sw.js').catch(()=>{});
 $('pad').addEventListener('click',e=>{
   const b=e.target.closest('button');if(!b||!W)return;
   if(b.dataset.d)inputDigit(+b.dataset.d);
@@ -1836,7 +1860,6 @@ board.addEventListener('click',e=>{
   if(!litCell(g)){const b=W.cellAreas[g].find(q=>!gateOK(q));
     toast(b!==undefined?`「${BI(MW.areas[b].gate).name}」を越えるまで、この先は暗いまま`:'まだ暗い。重なりのマスを埋めると灯りがともる');return;}
   selectCell(g);
-if('serviceWorker' in navigator&&location.protocol==='https:'&&location.pathname.includes('/tousuu-kairou/'))navigator.serviceWorker.register('sw.js').catch(()=>{});
 });
 $('boardWrap').addEventListener('scroll',onScroll,{passive:true});
 window.addEventListener('resize',()=>{if(W){CELL=zoomOut?overviewCell():normalCell();drawBoard();}});
