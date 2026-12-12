@@ -47,7 +47,7 @@ header button.zb{width:auto;height:34px;font-size:13px;padding:0 10px;border:1px
 #dialog p.note{font-family:"Hiragino Mincho ProN","Yu Mincho","Noto Serif JP",serif;font-size:15px;line-height:1.95;margin:10px 0}
 #dialog p.notecap{color:var(--dim);font-size:12px;text-align:right;margin:0 0 6px}
 .hp-text p.hp-area{color:var(--dim);font-size:12px}
-.hp-step{color:var(--gold);font-size:13px}
+
 #toast{position:absolute;left:50%;top:8px;z-index:6;transform:translateX(-50%);background:#000c;border:1px solid var(--gold);color:var(--gold);padding:7px 14px;border-radius:18px;font-size:13px;max-width:92%;text-align:center;opacity:0;transition:opacity .25s;pointer-events:none;z-index:5}
 #toast.show{opacity:1}
 #guide{flex:none;margin-top:3px;padding:5px 10px;border-radius:8px;background:#12303c;border:1px solid #2f6f86;color:#cfefff;font-size:13px;line-height:1.45}
@@ -1750,14 +1750,6 @@ function hintLoad(ctx,s){
   while(fr.length&&dep<10){const nx=[];for(const p of fr)for(const x of (p.drill||[]))if(!seen.has(x)&&heavyCell(x)){seen.add(x);nx.push(hintPage(ctx,x,null));}tot+=nx.length;if(nx.length)dep++;fr=nx;}
   return stepCost(s,ctx)+tot;
 }
-// 掘り下げで開く重いページのマスを、奥（深い段）から順に並べる
-function hintSteps(ctx,s){
-  const heavyCell=x=>ctx.rs[x].some(r=>r&&r.k!=='peer'&&r.k!=='dom');
-  const lv=[];let fr=[hintPage(ctx,s.cell,s)],seen=new Set([s.cell]);
-  while(fr.length&&lv.length<10){const nx=[],cs=[];for(const p of fr)for(const x of (p.drill||[]))if(!seen.has(x)&&heavyCell(x)){seen.add(x);cs.push(x);nx.push(hintPage(ctx,x,null));}if(cs.length)lv.push(cs);fr=nx;}
-  return lv.reverse().flat();
-}
-let hintProg=null;
 function pickHint(ctx,res){
   let best=res,bl=hintLoad(ctx,res);const seen=new Set([res.cell]);
   for(const s of res.alts||[]){if(seen.has(s.cell))continue;seen.add(s.cell);const o=Object.assign({},s,ctx);const l=hintLoad(ctx,o);if(l<bl){bl=l;best=o;}}
@@ -1773,18 +1765,7 @@ function doHint(){
     save();
     const ctx={cand:res.cand,rs:res.rs,val:res.val,G:res.G,clueIdx:cl=>A.clues.indexOf(cl)};
     const pick=pickHint(ctx,res);
-    // 確定まで遠い手は、いちばん奥の一歩（候補をしぼるマス）から1回に1つずつ見せる
-    const key=(BV<0?'m':'b'+BV)+':'+a+':'+areaVals(a).join('');
-    if(!hintProg||hintProg.key!==key)hintProg={key,shown:new Set()};
-    const steps=hintSteps(ctx,pick),rest=steps.filter(x=>!hintProg.shown.has(x));
-    if(rest.length){const x=rest[0];hintProg.shown.add(x);
-      const pg=hintPage(ctx,x,null),no=steps.length-rest.length+1,all=steps.length+1;
-      pg.lines.unshift(`<span class="hp-step">一歩ずつ ${no}/${all}：${rcName(pick.cell)}を決めるために、先にこのマスの候補をしぼる。</span>`);
-      pg.lines.push(`<span class="hp-step">候補メモに書いておいた。もう一度「ヒント」で次の一歩へ。</span>`);
-      const g=A.g[x],m=S.memo[g];record();S.memo[g]=m&ctx.cand[x]||ctx.cand[x];save();
-      hintView={a,ctx,stack:[pg]};renderHint();return;}
-    if(steps.length)hintProg.shown=new Set(steps);
-    const top=hintPage(ctx,pick.cell,pick);if(steps.length)top.lines.unshift(`<span class="hp-step">一歩ずつ ${steps.length+1}/${steps.length+1}：ここまでの候補で、このマスが決まる。</span>`);
+    const top=hintPage(ctx,pick.cell,pick);
     hintView={a,ctx,stack:[top]};renderHint();return;
   }
   if(BV<0){const k=MW.bosses.findIndex((b,k)=>!bossDone(k)&&MS.lit[b.host]&&bossReady(k));
@@ -1836,7 +1817,6 @@ function showMenu(){
   dialog(`<h2>灯数回廊</h2>
   <p>全体 ${totalPct()}%　時間 ${fmtTime(MS.time)}<br>回廊番号 ${MW.seed}（${{s:'小',m:'中',l:'大'}[MW.size]}・${['かんたん','ふつう','むずかしい'][MW.level]||''}）</p>
   <div class="row"><button data-a="rules">遊び方と手引き</button><button data-a="log">これまでの記録</button></div>
-if('serviceWorker' in navigator&&location.protocol==='https:'&&location.pathname.includes('/tousuu-kairou/'))navigator.serviceWorker.register('sw.js').catch(()=>{});
   <div class="row"><button data-a="map">区域の一覧</button><button data-a="new">新しい回廊</button></div>
   <div class="row"><button class="pri" data-a="close">もどる</button></div>`);
 }
@@ -1856,6 +1836,7 @@ function startGeneration(){
   // 画面に「組み立て中」が出てから計算を始める（押せたことがすぐ分かるように）
   let begun=false;const begin=()=>{if(begun)return;begun=true;step();};
   requestAnimationFrame(()=>setTimeout(begin,0));setTimeout(begin,80);  // 裏に回っていて描画が止まっていても始める
+if('serviceWorker' in navigator&&location.protocol==='https:'&&location.pathname.includes('/tousuu-kairou/'))navigator.serviceWorker.register('sw.js').catch(()=>{});
   function step(){
     const t0=performance.now();let r;
     try{do{r=it.next();}while(!r.done&&performance.now()-t0<24);}catch(e){dialog(`<h2>失敗しました</h2><p>もう一度お試しください。</p><div class="row"><button class="pri" data-a="new">もどる</button></div>`);return;}
