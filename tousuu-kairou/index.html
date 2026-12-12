@@ -1447,7 +1447,7 @@ function explainSolve(room,T,level,known,lock){
         if(placed||cs.length<2||cs.length>3)continue;
         let ch=false;
         for(const tu of G.CU[cs[0]]){if(tu===u||!cs.every(c=>G.CU[c].includes(tu)))continue;
-          for(const c of UN[tu])if(!cs.includes(c))ch=elim(c,d,{k:'locked',d,cells:cs.slice(),u})||ch;}
+          for(const c of UN[tu])if(!cs.includes(c))ch=elim(c,d,{k:'locked',d,cells:cs.slice(),u,tu})||ch;}
         if(ch)return true;
       }
     }
@@ -1526,9 +1526,13 @@ function reasonLines(c,ds,ctx,marks,drill,prefix){
   lines.push(...skyLines);
   for(const {r,ds:g} of groups.values()){
     if(r.k==='locked'){r.cells.forEach(x=>marks.add(x));
-      lines.push(`${P}${r.d}は、${unitName(r.u,ctx)}の中では色のついたマスのどれかに必ず入る。だからここには入らない。`);continue;}
+      const G=ctx.G,un=unitName(r.u,ctx),nm=r.cells.map(rcName);
+      const rest=G.UN[r.u].filter(x=>!ctx.val[x]&&!r.cells.includes(x));rest.forEach(x=>drill.add(x));
+      const where=nm.length===2?`${nm[0]}か${nm[1]}のどちらか`:`${nm.join('・')}のどれか`;
+      const tk=r.tu===undefined?'':G.KIND[r.tu],same=tk==='box'?(G.reg?'同じ形の区切り':'同じブロック'):tk==='row'?'同じ行':tk==='col'?'同じ列':tk==='diag'?'同じ斜めの線':tk==='win'?'同じ窓':'同じまとまり';
+      lines.push(`${P}${un}の${r.d}は、${where}に入る${rest.length?`（${un}のほかの空きマス ${rest.map(rcName).join('・')} には${r.d}が入らない）`:''}。${nm.length===2?'どちら':'どれ'}もこのマスと${same}なので、ここには${r.d}が入らない。`);continue;}
     if(r.k==='pair'){r.cells.forEach(x=>marks.add(x));
-      lines.push(`${P}色のついた2マスが${digs(maskList(r.m))}で埋まるので、${digs(g)}は入らない。`);continue;}
+      lines.push(`${P}${unitName(r.u,ctx)}の${rcName(r.cells[0])}と${rcName(r.cells[1])}は、どちらも${digs(maskList(r.m))}しか入らない。この2マスで${digs(maskList(r.m))}を使い切るので、${digs(g)}は入らない。`);continue;}
     const cl=r.cl,o=r.other;
     if(o!==undefined){marks.add(o);if(!ctx.val[o])drill.add(o);}
     const om=maskList(r.om||0),dir=o!==undefined?dirOf(c,o):'';
@@ -1832,11 +1836,11 @@ function showMenu(){
   dialog(`<h2>灯数回廊</h2>
   <p>全体 ${totalPct()}%　時間 ${fmtTime(MS.time)}<br>回廊番号 ${MW.seed}（${{s:'小',m:'中',l:'大'}[MW.size]}・${['かんたん','ふつう','むずかしい'][MW.level]||''}）</p>
   <div class="row"><button data-a="rules">遊び方と手引き</button><button data-a="log">これまでの記録</button></div>
+if('serviceWorker' in navigator&&location.protocol==='https:'&&location.pathname.includes('/tousuu-kairou/'))navigator.serviceWorker.register('sw.js').catch(()=>{});
   <div class="row"><button data-a="map">区域の一覧</button><button data-a="new">新しい回廊</button></div>
   <div class="row"><button class="pri" data-a="close">もどる</button></div>`);
 }
 let pick={size:'s',level:0};
-if('serviceWorker' in navigator&&location.protocol==='https:'&&location.pathname.includes('/tousuu-kairou/'))navigator.serviceWorker.register('sw.js').catch(()=>{});
 function showNew(){
   const b=(k,v,label)=>`<button data-a="pick" data-k="${k}" data-v="${v}" class="${String(pick[k])===String(v)?'sel':''}">${label}</button>`;
   dialog(`<h2>新しい回廊</h2>
